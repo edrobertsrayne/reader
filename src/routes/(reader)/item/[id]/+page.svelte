@@ -186,8 +186,10 @@
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
 	<aside
 		class={[
-			'flex shrink-0 flex-col border-r border-border bg-side transition-[width] duration-200 max-md:hidden',
-			sidebarOpen ? 'w-[220px]' : 'w-14'
+			'flex shrink-0 flex-col border-r border-border bg-side transition-[width] duration-200',
+			sidebarOpen
+				? 'w-[220px] max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-30'
+				: 'w-14 max-md:hidden'
 		]}
 	>
 		<div class="flex h-[52px] items-center gap-2 px-2">
@@ -365,8 +367,10 @@
 
 	<aside
 		class={[
-			'shrink-0 overflow-hidden bg-side transition-[width] duration-200 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:h-[62dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t',
-			infoOpen ? 'w-[280px] border-l border-border' : 'w-0 border-l-0'
+			'shrink-0 overflow-hidden bg-side transition-[width] duration-200',
+			infoOpen
+				? 'w-[280px] border-l border-border max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:h-[62dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-l-0'
+				: 'w-0 border-l-0 max-md:hidden'
 		]}
 	>
 		<div class="flex h-full w-[280px] flex-col p-3.5 max-md:w-full">
