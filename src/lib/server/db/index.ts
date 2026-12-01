@@ -5,9 +5,8 @@ import * as schema from './schema';
 import { building } from '$app/env';
 import { DATABASE_URL } from '$app/env/private';
 
-if (!DATABASE_URL) throw new Error('DATABASE_URL is not set');
-
-const client = new Database(DATABASE_URL);
+// The build analyses server modules; it must not create or migrate a real database file.
+const client = new Database(building ? ':memory:' : DATABASE_URL);
 client.pragma('journal_mode = WAL');
 client.pragma('foreign_keys = ON');
 client.pragma('busy_timeout = 5000');

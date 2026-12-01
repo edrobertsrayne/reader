@@ -106,9 +106,10 @@ UI libraries: Bits UI for dialogs, popovers, dropdown menus, date picker and too
 ### Deployment
 
 - Dokploy on a server, Cloudflare Tunnel (`cloudflared`) in the same Docker network, pointing at the app container. No public Dokploy domain or port for the app.
-- Cloudflare Access in front, allowing only the owner's email. better-auth remains the app's own login.
+- No Cloudflare Access for now. better-auth is the only gate, so owner-only sign-up must ship before the first deploy. Until the owner account exists, anyone who reaches the hostname can claim it: create it immediately after the first deploy.
 - Cloudflare: Rocket Loader and Email Address Obfuscation off (they rewrite HTML and break the CSP). Proxy read timeout is 125s; long work runs as jobs.
-- Dockerfile on Debian slim (better-sqlite3 native module).
+- Built by Railpack (Dokploy build type). Node version from `engines` in `package.json`; start command is the `start` script (`node build`), which also stops Railpack serving the Vite output as a static site. `.dockerignore` limits the build context.
+- The build has no runtime env or volume: `src/env.ts` makes variables optional only while building, and the build opens an in-memory database.
 - Named Docker volume `reader-data` mounted at `/data`. Env: `ORIGIN=https://<hostname>`, `DATABASE_URL=/data/reader.db`, `BETTER_AUTH_SECRET`.
 - SQLite in WAL mode. One replica only.
 - Health check: `/healthz`, which checks the database responds.
@@ -122,7 +123,7 @@ UI libraries: Bits UI for dialogs, popovers, dropdown menus, date picker and too
 
 ## Build order
 
-1. Foundation: adapter-node, Dockerfile, schema and migrations, owner-only sign-up, app shell with tokens, light and dark, collapsible sidebar.
+1. Foundation: adapter-node, Railpack build, schema and migrations, owner-only sign-up, app shell with tokens, light and dark, collapsible sidebar.
 2. Save and read.
 3. Triage.
 4. Feeds (`feedsmith`).

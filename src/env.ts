@@ -1,12 +1,22 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
+import { building } from '$app/env';
+
+// Required when the server starts, optional during `vite build`: the build host (Railpack) has no
+// runtime secrets or `/data` volume.
+function required(value: string | undefined) {
+	if (!value && !building) throw new Error('is required');
+	return value ?? '';
+}
 
 export const variables = defineEnvVars({
-	DATABASE_URL: { description: 'The database connection string.' },
+	DATABASE_URL: { description: 'Path to the SQLite database file.', schema: required },
 	ORIGIN: {
-		description: 'The app origin (base URL), e.g. `http://localhost:5173`.'
+		description: 'The app origin (base URL), e.g. `http://localhost:5173`.',
+		schema: required
 	},
 	BETTER_AUTH_SECRET: {
 		description:
-			'Secret used to sign tokens. For production use 32 characters generated with high entropy. See [Better Auth installation](https://www.better-auth.com/docs/installation).'
+			'Secret used to sign tokens. For production use 32 characters generated with high entropy. See [Better Auth installation](https://www.better-auth.com/docs/installation).',
+		schema: required
 	}
 });
