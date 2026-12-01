@@ -8,15 +8,14 @@ import {
 	submitSave,
 	waitForHydration
 } from './helpers.ts';
-
-const FIXTURE = 'http://127.0.0.1:4310';
+import { FIXTURE_ORIGIN, PRIVATE_ORIGIN } from './ports.ts';
 
 test.describe.configure({ mode: 'serial' });
 
 async function ensureExtracted(page: Page, path: string, title: string): Promise<void> {
 	await page.goto('/');
 	if ((await rowFor(page, title).count()) === 0) {
-		await saveArticle(page, `${FIXTURE}${path}`);
+		await saveArticle(page, `${FIXTURE_ORIGIN}${path}`);
 	}
 	await expect(rowFor(page, title)).toHaveAttribute('data-status', 'ok', { timeout: 30_000 });
 }
@@ -44,7 +43,7 @@ test('a and the sidebar button open the save dialog', async ({ page }) => {
 });
 
 test('a slow page appears as pending and then becomes extracted', async ({ page }) => {
-	await saveArticle(page, `${FIXTURE}/slow`);
+	await saveArticle(page, `${FIXTURE_ORIGIN}/slow`);
 
 	const row = page.getByTestId('inbox-row').first();
 	await expect(row).toHaveAttribute('data-status', 'pending');
@@ -60,7 +59,7 @@ test('save, read and u returns to the same selected row', async ({ page }) => {
 	await expect(page.locator('.reader-body')).toContainText('The quiet web is not a place');
 	await expect(page.getByRole('link', { name: /Open original/ })).toHaveAttribute(
 		'href',
-		`${FIXTURE}/article`
+		`${FIXTURE_ORIGIN}/article`
 	);
 
 	await page.keyboard.press('u');
@@ -74,7 +73,7 @@ test('saving the same URL with tracking parameters does not duplicate it and mov
 	await ensureExtracted(page, '/article', 'The Quiet Web');
 	await ensureExtracted(page, '/second', 'A Second Piece');
 
-	await saveArticle(page, `${FIXTURE}/article?utm_source=newsletter&fbclid=abc`);
+	await saveArticle(page, `${FIXTURE_ORIGIN}/article?utm_source=newsletter&fbclid=abc`);
 	await expect(rowFor(page, 'The Quiet Web')).toHaveCount(1);
 	await expect(rowFor(page, 'The Quiet Web')).toHaveAttribute('data-status', 'ok');
 	await expect(page.getByTestId('inbox-row').first()).toContainText('The Quiet Web');
@@ -82,7 +81,7 @@ test('saving the same URL with tracking parameters does not duplicate it and mov
 
 test('a canonical link merges the two URLs into one item', async ({ page }) => {
 	await ensureExtracted(page, '/article', 'The Quiet Web');
-	await saveArticle(page, `${FIXTURE}/canonical`);
+	await saveArticle(page, `${FIXTURE_ORIGIN}/canonical`);
 	await expect(rowFor(page, 'The Quiet Web')).toHaveCount(1);
 	await expect(rowFor(page, 'The Quiet Web')).toHaveAttribute('data-status', 'ok', {
 		timeout: 30_000
@@ -93,7 +92,7 @@ test('saving a feed URL shows the shift+a hint and creates no item', async ({ pa
 	const before = await page.getByTestId('inbox-row').count();
 
 	await openSaveDialog(page);
-	const error = await submitSave(page, `${FIXTURE}/feed.xml`);
+	const error = await submitSave(page, `${FIXTURE_ORIGIN}/feed.xml`);
 
 	expect(error).toMatch(/shift\+a/i);
 	await expect(saveDialog(page).getByRole('alert')).toContainText('feed');
@@ -107,7 +106,7 @@ test('invalid and private addresses are refused', async ({ page }) => {
 	let error = await submitSave(page, 'not a url at all');
 	expect(error).toMatch(/valid http or https/i);
 
-	error = await submitSave(page, 'http://127.0.0.1:4311/secret');
+	error = await submitSave(page, `${PRIVATE_ORIGIN}/secret`);
 	expect(error).toMatch(/private and local addresses are blocked/i);
 
 	error = await submitSave(page, 'http://169.254.169.254/latest/meta-data');
@@ -126,7 +125,7 @@ test('scripts and forms are stripped and an iframe becomes a link', async ({ pag
 	await expect(page.locator('.reader-body [onclick]')).toHaveCount(0);
 	await expect(page.locator('.reader-body a', { hasText: /embed/i })).toHaveAttribute(
 		'href',
-		`${FIXTURE}/embed`
+		`${FIXTURE_ORIGIN}/embed`
 	);
 	expect(await page.evaluate(() => '__pwned' in window)).toBe(false);
 });
@@ -266,14 +265,14 @@ test('v opens the original page in a new tab', async ({ page }) => {
 	const popup = page.waitForEvent('popup');
 	await page.keyboard.press('v');
 	const opened = await popup;
-	expect(opened.url()).toBe(`${FIXTURE}/second`);
+	expect(opened.url()).toBe(`${FIXTURE_ORIGIN}/second`);
 	await opened.close();
 });
 
 test('a failed extraction stays in the inbox with Open original and no Try harder', async ({
 	page
 }) => {
-	await saveArticle(page, `${FIXTURE}/error`);
+	await saveArticle(page, `${FIXTURE_ORIGIN}/error`);
 	await expect(rowFor(page, "couldn't extract")).toHaveAttribute('data-status', 'failed', {
 		timeout: 60_000
 	});
@@ -283,7 +282,7 @@ test('a failed extraction stays in the inbox with Open original and no Try harde
 	await expect(page.getByText("couldn't extract", { exact: false }).first()).toBeVisible();
 	await expect(page.getByRole('link', { name: /Open original/ })).toHaveAttribute(
 		'href',
-		`${FIXTURE}/error`
+		`${FIXTURE_ORIGIN}/error`
 	);
 	await expect(page.getByText(/try harder/i)).toHaveCount(0);
 });

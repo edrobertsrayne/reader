@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 
 const PORT = Number(process.env.FIXTURE_PORT ?? 4310);
-const PRIVATE_PORT = 4311;
+const PRIVATE_PORT = PORT + 1;
 
 const IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#3d5a80"/><circle cx="320" cy="180" r="90" fill="#93abc9"/></svg>`;
 

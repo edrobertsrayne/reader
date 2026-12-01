@@ -2,10 +2,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { FETCH_ALLOW_LOOPBACK, FIXTURE_ORIGIN, PROD_ORIGIN, PROD_PORT } from './ports.ts';
 
-const PROD_PORT = 4175;
-const PROD_ORIGIN = `http://localhost:${PROD_PORT}`;
-const FIXTURE_PORT = 4310;
 const DB = '.tmp/prod-e2e.db';
 
 function buildWithoutTestHook(): string {
@@ -29,7 +27,7 @@ function assertHookAbsent(): void {
 		const path = `${entry.parentPath}/${entry.name}`;
 		const content = readFileSync(path, 'utf8');
 		expect(content, `${path} still contains the loopback allow-list`).not.toContain(
-			`127.0.0.1:${FIXTURE_PORT}`
+			FETCH_ALLOW_LOOPBACK
 		);
 	}
 }
@@ -88,7 +86,7 @@ test('a production build without FETCH_ALLOW_LOOPBACK refuses loopback fetches',
 
 		await page.getByRole('button', { name: '+ Article' }).click();
 		const dialog = page.getByRole('dialog', { name: 'Save article' });
-		await dialog.getByLabel('URL').fill(`http://127.0.0.1:${FIXTURE_PORT}/article`);
+		await dialog.getByLabel('URL').fill(`${FIXTURE_ORIGIN}/article`);
 		await dialog.getByRole('button', { name: 'Save article' }).click();
 
 		await expect(dialog.getByRole('alert')).toContainText(/private and local addresses/i);
