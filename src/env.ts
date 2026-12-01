@@ -18,5 +18,15 @@ export const variables = defineEnvVars({
 		description:
 			'Secret used to sign tokens. For production use 32 characters generated with high entropy. See [Better Auth installation](https://www.better-auth.com/docs/installation).',
 		schema: required
+	},
+	/**
+	 * Test-only: allow outbound fetches to one loopback `host:port` (the Playwright fixture
+	 * server). Static so it is inlined at build time and absent from every production build.
+	 */
+	FETCH_ALLOW_LOOPBACK: {
+		description:
+			'Test-only loopback host:port allowed through the safe fetcher. Never set in production.',
+		static: true,
+		schema: (value) => value ?? ''
 	}
 });

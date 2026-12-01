@@ -1,5 +1,5 @@
 import { error, json } from '@sveltejs/kit';
-import type { Theme } from '#lib/server/db/schema.ts';
+import type { Theme, Typography } from '#lib/server/db/schema.ts';
 import { getSettings, updateSettings, type SettingsPatch } from '#lib/server/settings.ts';
 import type { RequestHandler } from './$types';
 
@@ -9,6 +9,21 @@ function signedInUser(locals: App.Locals) {
 }
 
 const themes: Theme[] = ['system', 'light', 'dark'];
+
+function isTypography(value: unknown): value is Typography {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	const input = value as Record<string, unknown>;
+
+	return (
+		(input.font === 'serif' || input.font === 'sans') &&
+		typeof input.size === 'number' &&
+		Number.isInteger(input.size) &&
+		input.size >= 14 &&
+		input.size <= 26 &&
+		(input.width === 'narrow' || input.width === 'normal' || input.width === 'wide') &&
+		(input.lineHeight === 'tight' || input.lineHeight === 'normal' || input.lineHeight === 'loose')
+	);
+}
 
 export const GET: RequestHandler = ({ locals }) => {
 	const user = signedInUser(locals);
@@ -55,6 +70,11 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			error(400, 'Invalid timezone');
 		}
 		patch.timezone = input.timezone;
+	}
+
+	if ('typography' in input) {
+		if (!isTypography(input.typography)) error(400, 'Invalid typography');
+		patch.typography = input.typography;
 	}
 
 	if (Object.keys(patch).length === 0) error(400, 'No settings supplied');

@@ -1,0 +1,82 @@
+import { chooseCanonicalUrl, normalizeUrl } from '#lib/url.ts';
+import { looksLikeFeed } from './feed-detect.ts';
+import { findCanonicalLink } from './html-meta.ts';
+import { upsertSavedItem } from './items.ts';
+import { enqueueExtraction } from './jobs/extract.ts';
+import {
+	FetchTimeoutError,
+	FetchUnreachableError,
+	UrlBlockedError,
+	fetchPage
+} from './safe-fetch.ts';
+
+const PROBE_TIMEOUT_MS = 2_500;
+const PROBE_HEAD_BYTES = 64 * 1024;
+
+export class SaveError extends Error {
+	status = 400;
+}
+
+export type SaveOutcome = {
+	itemId: string;
+	created: boolean;
+};
+
+function originalUrl(input: string, normalized: string): string {
+	const trimmed = input.trim();
+	try {
+		return new URL(trimmed).href;
+	} catch {
+		return normalized;
+	}
+}
+
+/**
+ * The save path: validate and normalize, check the page is an article (not a feed) and reachable,
+ * apply its canonical URL, upsert the item and enqueue extraction. The probe is bounded so a slow
+ * site falls through to the background job instead of blocking the dialog.
+ */
+export async function saveArticle(userId: string, input: string): Promise<SaveOutcome> {
+	let normalized: string;
+	try {
+		normalized = normalizeUrl(input);
+	} catch {
+		throw new SaveError('Enter a valid http or https URL.');
+	}
+
+	let canonical: string | null = null;
+
+	try {
+		const page = await fetchPage(normalized, {
+			timeoutMs: PROBE_TIMEOUT_MS,
+			headLimit: PROBE_HEAD_BYTES
+		});
+
+		if (looksLikeFeed(page.contentType, page.body)) {
+			throw new SaveError("That's a feed, not an article. Press shift+a to add a feed.");
+		}
+		if (page.status >= 200 && page.status < 300) {
+			canonical = findCanonicalLink(page.body, page.finalUrl.href);
+		}
+	} catch (error) {
+		if (error instanceof SaveError) throw error;
+		if (error instanceof UrlBlockedError) {
+			throw new SaveError(
+				"That address can't be fetched. Private and local addresses are blocked."
+			);
+		}
+		if (error instanceof FetchTimeoutError) {
+			// Slow sites are extracted in the background.
+		} else if (error instanceof FetchUnreachableError) {
+			throw new SaveError("Couldn't reach that URL. Check it and try again.");
+		} else {
+			throw error;
+		}
+	}
+
+	const itemUrl = chooseCanonicalUrl(normalized, canonical);
+	const saved = upsertSavedItem(userId, originalUrl(input, normalized), itemUrl);
+	enqueueExtraction(saved.item.id);
+
+	return { itemId: saved.item.id, created: saved.created };
+}

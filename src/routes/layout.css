@@ -2,6 +2,9 @@
 @import '@fontsource/inter/500.css';
 @import '@fontsource/inter/600.css';
 @import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/source-serif-4/400.css';
+@import '@fontsource/source-serif-4/400-italic.css';
+@import '@fontsource/source-serif-4/600.css';
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
@@ -19,6 +22,8 @@
 	--hover: #f5f5f6;
 	--kbd: #f1f1f3;
 	--accent: #3d5a80;
+	--sel: color-mix(in srgb, var(--accent) 8%, var(--bg));
+	--overlay: rgb(0 0 0 / 0.32);
 
 	color-scheme: light;
 }
@@ -34,6 +39,8 @@
 	--hover: #18181b;
 	--kbd: #1f1f23;
 	--accent: #93abc9;
+	--sel: color-mix(in srgb, var(--accent) 14%, var(--bg));
+	--overlay: rgb(0 0 0 / 0.55);
 
 	color-scheme: dark;
 }
@@ -49,6 +56,8 @@
 	--color-hover: var(--hover);
 	--color-kbd: var(--kbd);
 	--color-accent: var(--accent);
+	--color-sel: var(--sel);
+	--color-overlay: var(--overlay);
 	--font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 	--font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }

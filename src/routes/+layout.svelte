@@ -9,7 +9,11 @@
 
 	let { children }: LayoutProps = $props();
 
-	onMount(() => watchSystemTheme());
+	onMount(() => {
+		// Lets the end-to-end suite wait for hydration before sending shortcuts.
+		document.documentElement.dataset.hydrated = 'true';
+		return watchSystemTheme();
+	});
 </script>
 
 <svelte:head>
