@@ -125,11 +125,11 @@ UI libraries: Bits UI for dialogs, popovers, dropdown menus, date picker and too
 1. Foundation: adapter-node, Dockerfile, schema and migrations, owner-only sign-up, app shell with tokens, light and dark, collapsible sidebar.
 2. Save and read.
 3. Triage.
-4. Feeds (feed parsing library chosen at this step).
+4. Feeds (`feedsmith`).
 5. Search.
 6. Capture: bookmarklet, Try harder.
 
-## Open
+## Decided late
 
-- Feed parsing library (step 4).
-- Exact Bits UI versions (step 1).
+- Feed parsing: `feedsmith` (MIT). RSS, Atom, JSON Feed, RDF.
+- Bits UI: `^2.22.0`; the lockfile pins the exact version.
