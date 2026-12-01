@@ -133,4 +133,3 @@ UI libraries: Bits UI for dialogs, popovers, dropdown menus, date picker and too
 
 - Feed parsing library (step 4).
 - Exact Bits UI versions (step 1).
-- Whether `.agents/` skill files should be excluded from Prettier (they fail `npm run lint`).
