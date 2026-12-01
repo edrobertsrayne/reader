@@ -1,0 +1,298 @@
+import { isIP } from 'node:net';
+import { lookup } from 'node:dns/promises';
+import { FETCH_ALLOW_LOOPBACK } from '$app/env/private';
+
+export const USER_AGENT = 'reader/0.1 (+self-hosted)';
+export const FETCH_TIMEOUT_MS = 15_000;
+export const FETCH_MAX_BYTES = 5 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
+
+/** A URL refused before any connection: private address, wrong scheme or credentials. */
+export class UrlBlockedError extends Error {}
+
+/** The host could not be resolved or connected to. */
+export class FetchUnreachableError extends Error {}
+
+/** The fetch exceeded its time budget. */
+export class FetchTimeoutError extends Error {}
+
+export type FetchedPage = {
+	finalUrl: URL;
+	status: number;
+	contentType: string | null;
+	body: string;
+};
+
+type FetchPageOptions = {
+	timeoutMs?: number;
+	maxBytes?: number;
+	/** Stop reading the body after this many bytes instead of requiring the whole response. */
+	headLimit?: number;
+};
+
+const V4_BLOCK: Array<[number, number]> = [
+	[0x00000000, 8],
+	[0x0a000000, 8],
+	[0x64400000, 10],
+	[0x7f000000, 8],
+	[0xa9fe0000, 16],
+	[0xac100000, 12],
+	[0xc0000000, 24],
+	[0xc0000200, 24],
+	[0xc0586300, 24],
+	[0xc0a80000, 16],
+	[0xc6120000, 15],
+	[0xc6336400, 24],
+	[0xcb007100, 24],
+	[0xe0000000, 4],
+	[0xf0000000, 4],
+	[0xffffffff, 32]
+];
+
+function v4(number: number): number {
+	return number >>> 0;
+}
+
+function parseV4(ip: string): number | null {
+	const parts = ip.split('.').map(Number);
+	if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+		return null;
+	}
+
+	return v4(parts.reduce((acc, n) => (acc << 8) + n, 0));
+}
+
+function parseV6(input: string): number[] | null {
+	let ip = input.split('%')[0].toLowerCase();
+
+	if (ip.includes('.')) {
+		const lastColon = ip.lastIndexOf(':');
+		const tail = parseV4(ip.slice(lastColon + 1));
+		if (tail === null) return null;
+		ip =
+			ip.slice(0, lastColon + 1) + (tail >>> 16).toString(16) + ':' + (tail & 0xffff).toString(16);
+	}
+
+	const [head, tail] = ip.split('::');
+	const h = head ? head.split(':') : [];
+	const t = tail === undefined ? [] : tail ? tail.split(':') : [];
+
+	if (tail === undefined && h.length !== 8) return null;
+	if (tail !== undefined && h.length + t.length > 7) return null;
+
+	const groups =
+		tail === undefined
+			? h
+			: [...h, ...Array.from({ length: 8 - h.length - t.length }, () => '0'), ...t];
+	if (groups.length !== 8 || groups.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+
+	return groups.map((g) => parseInt(g, 16));
+}
+
+function v4Blocked(value: number): boolean {
+	return V4_BLOCK.some(([base, bits]) => {
+		const mask = bits === 0 ? 0 : (0xffffffff << (32 - bits)) >>> 0;
+		return (value & mask) >>> 0 === (base & mask) >>> 0;
+	});
+}
+
+function v6Blocked(groups: number[]): boolean {
+	const [a, b, c, d, e, f, hi, lo] = groups;
+
+	if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0 && f === 0) {
+		if (hi === 0 && (lo === 0 || lo === 1)) return true; // :: and ::1
+		if (hi === 0xffff) return v4Blocked(v4((hi << 16) | lo)); // IPv4-mapped
+		return true; // ::/96, IPv4-compatible
+	}
+	if ((a & 0xfe00) === 0xfc00) return true; // fc00::/7 unique-local
+	if ((a & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+	if ((a & 0xffc0) === 0xfec0) return true; // fec0::/10 site-local
+	if ((a & 0xff00) === 0xff00) return true; // multicast
+	if (a === 0x2001 && b === 0x0db8) return true; // documentation
+	if (a === 0x0100 && b === 0 && c === 0 && d === 0) return true; // discard
+	if (a === 0x2001 && b === 0) return true; // Teredo
+	if (a === 0x0064 && b === 0xff9b && c === 0 && d === 0 && e === 0 && f === 0) {
+		return v4Blocked(v4((hi << 16) | lo)); // NAT64
+	}
+	if (a === 0x2002) return v4Blocked(v4((b << 16) | c)); // 6to4
+
+	return false;
+}
+
+/** True for loopback, private, link-local, unique-local, multicast and reserved addresses. */
+export function isPrivateIp(input: string): boolean {
+	const ip = input.replace(/^\[|\]$/g, '');
+	const family = isIP(ip);
+
+	if (family === 4) {
+		const parsed = parseV4(ip);
+		return parsed === null ? true : v4Blocked(parsed);
+	}
+	if (family === 6) {
+		const parsed = parseV6(ip);
+		return parsed === null ? true : v6Blocked(parsed);
+	}
+
+	return true;
+}
+
+function isAllowedLoopback(url: URL): boolean {
+	const allowed = FETCH_ALLOW_LOOPBACK.trim().toLowerCase();
+	return allowed.length > 0 && url.host.toLowerCase() === allowed;
+}
+
+async function assertPublicHost(hostname: string, url: URL): Promise<void> {
+	if (isAllowedLoopback(url)) return;
+
+	const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+	if (!host) throw new UrlBlockedError('The URL has no host');
+
+	if (isIP(host)) {
+		if (isPrivateIp(host)) throw new UrlBlockedError(`Private address: ${host}`);
+		return;
+	}
+
+	let addresses: Array<{ address: string }>;
+	try {
+		addresses = await lookup(host, { all: true, order: 'verbatim' });
+	} catch {
+		throw new FetchUnreachableError(`Could not resolve ${host}`);
+	}
+
+	if (addresses.length === 0) throw new FetchUnreachableError(`Could not resolve ${host}`);
+	for (const { address } of addresses) {
+		if (isPrivateIp(address)) {
+			throw new UrlBlockedError(`Private address: ${host} -> ${address}`);
+		}
+	}
+}
+
+function validateUrl(url: URL): void {
+	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+		throw new UrlBlockedError('Only http and https URLs can be fetched');
+	}
+	if (url.username || url.password) {
+		throw new UrlBlockedError('URLs with credentials are not allowed');
+	}
+}
+
+function timeoutError(): FetchTimeoutError {
+	return new FetchTimeoutError('The page took too long to respond');
+}
+
+async function readCapped(
+	response: Response,
+	maxBytes: number,
+	headLimit: number | undefined
+): Promise<string> {
+	const declared = Number(response.headers.get('content-length') ?? NaN);
+	if (Number.isFinite(declared) && declared > maxBytes && headLimit === undefined) {
+		await response.body?.cancel();
+		throw new Error(`Response too large (${declared} bytes)`);
+	}
+	if (!response.body) return '';
+
+	const reader = response.body.getReader();
+	const decoder = new TextDecoder('utf-8', { fatal: false });
+	const cap = headLimit ?? maxBytes;
+	let total = 0;
+	let out = '';
+
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+
+			total += value.byteLength;
+			if (total > cap) {
+				out += decoder.decode(value.subarray(0, value.byteLength - (total - cap)), {
+					stream: true
+				});
+				await reader.cancel();
+				break;
+			}
+			out += decoder.decode(value, { stream: true });
+		}
+
+		return out + decoder.decode();
+	} finally {
+		reader.releaseLock();
+	}
+}
+
+/**
+ * Fetches a user-supplied URL through the only outbound path in the app. Refuses private,
+ * loopback, link-local and unique-local addresses, re-checked on every redirect hop. Caps the
+ * whole chain at 15 seconds and the body at 5 MB.
+ */
+export async function fetchPage(
+	input: string,
+	options: FetchPageOptions = {}
+): Promise<FetchedPage> {
+	let current: URL;
+	try {
+		current = new URL(input);
+	} catch {
+		throw new UrlBlockedError('Enter a valid http or https URL');
+	}
+
+	validateUrl(current);
+
+	const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
+	const maxBytes = options.maxBytes ?? FETCH_MAX_BYTES;
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(timeoutError()), timeoutMs);
+
+	try {
+		for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+			await assertPublicHost(current.hostname, current);
+
+			const response = await fetch(current, {
+				redirect: 'manual',
+				credentials: 'omit',
+				signal: controller.signal,
+				headers: {
+					'user-agent': USER_AGENT,
+					accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+					'accept-language': 'en'
+				}
+			});
+
+			if ([301, 302, 303, 307, 308].includes(response.status)) {
+				const location = response.headers.get('location');
+				await response.body?.cancel();
+				if (!location) throw new FetchUnreachableError('Redirect without a location');
+				current = new URL(location, current);
+				validateUrl(current);
+				continue;
+			}
+
+			const body = await readCapped(response, maxBytes, options.headLimit);
+
+			return {
+				finalUrl: current,
+				status: response.status,
+				contentType: response.headers.get('content-type'),
+				body
+			};
+		}
+	} catch (error) {
+		if (
+			error instanceof UrlBlockedError ||
+			error instanceof FetchUnreachableError ||
+			error instanceof FetchTimeoutError
+		) {
+			throw error;
+		}
+		if (error instanceof Error && error.name === 'AbortError') throw timeoutError();
+		if (error instanceof Error && error.name === 'TimeoutError') throw timeoutError();
+		if (error instanceof TypeError) {
+			throw new FetchUnreachableError(error.message);
+		}
+		throw error;
+	} finally {
+		clearTimeout(timeout);
+	}
+
+	throw new FetchUnreachableError('Too many redirects');
+}
