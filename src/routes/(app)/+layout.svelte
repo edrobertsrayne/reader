@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { Tooltip } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
 	import { authClient } from '#lib/auth-client.ts';
@@ -36,7 +37,7 @@
 			console.error('Could not sign out', result.error);
 			return;
 		}
-		await goto('/login');
+		await goto(resolve('/login'));
 	}
 
 	onMount(() => {
@@ -101,7 +102,7 @@
 				<Tooltip.Trigger>
 					{#snippet child({ props })}
 						<a
-							href="/"
+							href={resolve('/(app)')}
 							{...props}
 							aria-current="page"
 							class={[

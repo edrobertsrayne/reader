@@ -11,10 +11,12 @@ async function signIn(page: Page) {
 	await expect(page).toHaveURL('/');
 }
 
-async function settings(page: Page) {
+type Settings = { theme: string; timezone: string; sidebarOpen: boolean };
+
+async function settings(page: Page): Promise<Settings> {
 	const response = await page.request.get('/api/settings');
 	expect(response.ok()).toBe(true);
-	return response.json();
+	return (await response.json()) as Settings;
 }
 
 test.describe.configure({ mode: 'serial' });

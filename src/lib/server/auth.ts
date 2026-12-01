@@ -19,10 +19,11 @@ export const auth = betterAuth({
 	databaseHooks: {
 		user: {
 			create: {
-				before: async () => {
+				before: () => {
 					if (userCount() > 0) {
 						throw new APIError('FORBIDDEN', { message: 'Sign-up is closed' });
 					}
+					return Promise.resolve();
 				}
 			}
 		}

@@ -5,7 +5,7 @@ import type { LayoutServerLoad } from './$types';
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
-export const load: LayoutServerLoad = async ({ cookies, url }) => {
+export const load: LayoutServerLoad = ({ cookies, url }) => {
 	const user = requireUser();
 	const settings = getSettings(user.id);
 

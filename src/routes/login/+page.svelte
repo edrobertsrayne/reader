@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { authClient } from '#lib/auth-client.ts';
 	import type { PageProps } from './$types';
 
@@ -14,12 +15,17 @@
 		pending = true;
 
 		const form = new FormData(event.currentTarget as HTMLFormElement);
-		const email = String(form.get('email') ?? '');
-		const password = String(form.get('password') ?? '');
+		const email = form.get('email');
+		const password = form.get('password');
+		if (typeof email !== 'string' || typeof password !== 'string') {
+			pending = false;
+			return;
+		}
+		const name = form.get('name');
 
 		const result = data.signUpOpen
 			? await authClient.signUp.email({
-					name: String(form.get('name') ?? ''),
+					name: typeof name === 'string' ? name : '',
 					email,
 					password
 				})
@@ -39,7 +45,7 @@
 			return;
 		}
 
-		await goto('/');
+		await goto(resolve('/(app)'));
 	}
 </script>
 
