@@ -35,3 +35,17 @@ Guidance for agents working in this repo. The product spec is in `docs/SPEC.md`;
 
 - Commit with the eval `commit` namespace when others may be editing the worktree. Do not `git add -A` or `git commit -a`.
 - Keep prototypes off main.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `edrobertsrayne/reader`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
