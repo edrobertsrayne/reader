@@ -1,0 +1,31 @@
+<script lang="ts">
+	import './article.css';
+	import { onMount } from 'svelte';
+	import { registerShortcut } from '#lib/keyboard.ts';
+	import { toggleTheme } from '#lib/theme.ts';
+	import SaveDialog from '#lib/components/SaveDialog.svelte';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+	let saveOpen = $state(false);
+
+	onMount(() => {
+		const unregisterTheme = registerShortcut('t', () => {
+			const theme = toggleTheme();
+			void fetch('/api/settings', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ theme })
+			});
+		});
+		const unregisterSave = registerShortcut('a', () => (saveOpen = true));
+
+		return () => {
+			unregisterTheme();
+			unregisterSave();
+		};
+	});
+</script>
+
+<SaveDialog bind:open={saveOpen} />
+{@render children()}

@@ -13,7 +13,17 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			csp: {
+				directives: {
+					'script-src': ['self'],
+					// The ticket allows images from any origin; `*` is valid CSP but not in Kit's type.
+					'img-src': ['*', 'data:'] as never,
+					'frame-src': ['none'],
+					// Bits UI positions floating content with inline styles.
+					'style-src-attr': ['unsafe-inline']
+				}
+			}
 		})
 	],
 	test: {

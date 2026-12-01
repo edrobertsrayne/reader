@@ -7,11 +7,13 @@
 	import { authClient } from '#lib/auth-client.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import { toggleTheme } from '#lib/theme.ts';
+	import SaveDialog from '#lib/components/SaveDialog.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
 	let sidebarOpen = $state(untrack(() => data.settings.sidebarOpen));
+	let saveOpen = $state(false);
 
 	async function saveSettings(patch: Record<string, unknown>) {
 		try {
@@ -48,10 +50,12 @@
 			void saveSettings({ theme: toggleTheme() });
 		});
 		const unregisterSidebar = registerShortcut('[', toggleSidebar);
+		const unregisterSave = registerShortcut('a', () => (saveOpen = true));
 
 		return () => {
 			unregisterTheme();
 			unregisterSidebar();
+			unregisterSave();
 		};
 	});
 </script>
@@ -59,6 +63,8 @@
 <svelte:head>
 	<title>Inbox · reader</title>
 </svelte:head>
+
+<SaveDialog bind:open={saveOpen} />
 
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
 	<aside
@@ -133,8 +139,8 @@
 			<div class="mt-3 space-y-1.5 px-2">
 				<button
 					type="button"
-					disabled
-					class="h-8 w-full rounded-md border border-border bg-bg text-[12px] font-medium text-body opacity-55"
+					class="h-8 w-full rounded-md border border-border bg-bg text-[12px] font-medium text-body hover:border-muted focus:outline-none"
+					onclick={() => (saveOpen = true)}
 				>
 					+ Article
 				</button>

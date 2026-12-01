@@ -3,7 +3,13 @@
 		inbox: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
 		'panel-left': 'M4 5h16v14H4zM9 5v14',
 		plus: 'M12 5v14M5 12h14',
-		'sign-out': 'M15 4h4v16h-4M10 12H3M7 8l-4 4 4 4'
+		'sign-out': 'M15 4h4v16h-4M10 12H3M7 8l-4 4 4 4',
+		external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+		'arrow-right': 'M5 12h14M13 6l6 6-6 6',
+		'panel-right': 'M4 5h16v14H4zM15 5v14',
+		info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5',
+		list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+		back: 'M19 12H5M11 6l-6 6 6 6'
 	};
 
 	let {
