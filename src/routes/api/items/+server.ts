@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { listItems, parseListView } from '#lib/server/items.ts';
+import { listFeedItems } from '#lib/server/feeds/store.ts';
 import { SaveError, saveArticle } from '#lib/server/save.ts';
 import type { RequestHandler } from './$types';
 
@@ -11,6 +12,9 @@ function signedInUser(locals: App.Locals) {
 export const GET: RequestHandler = ({ locals, url }) => {
 	const user = signedInUser(locals);
 	if (!user) return json({ message: 'Unauthorized' }, { status: 401 });
+
+	const feedId = url.searchParams.get('feedId');
+	if (feedId) return json(listFeedItems(user.id, feedId, url.searchParams.get('cursor')));
 
 	const view = parseListView(url.searchParams.get('view'));
 	return json(listItems(user.id, view, url.searchParams.get('cursor')));
