@@ -1,12 +1,12 @@
 import { fail } from '@sveltejs/kit';
-import { listInbox } from '#lib/server/items.ts';
+import { listItems } from '#lib/server/items.ts';
 import { SaveError, saveArticle } from '#lib/server/save.ts';
 import { requireUser } from '#lib/server/session.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => {
 	const user = requireUser();
-	return listInbox(user.id, url.searchParams.get('cursor'));
+	return listItems(user.id, 'inbox', url.searchParams.get('cursor'));
 };
 
 export const actions = {

@@ -9,7 +9,16 @@
 		'panel-right': 'M4 5h16v14H4zM15 5v14',
 		info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5',
 		list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
-		back: 'M19 12H5M11 6l-6 6 6 6'
+		back: 'M19 12H5M11 6l-6 6 6 6',
+		bookmark: 'M6 4h12v16l-6-4-6 4z',
+		check: 'M5 12l5 5L20 6',
+		clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+		pin: 'M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6',
+		menu: 'M4 6h16M4 12h16M4 18h16',
+		settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
+		close: 'M6 6l12 12M18 6L6 18',
+		select: 'M4 5h16v14H4zM8 12l3 3 5-6',
+		calendar: 'M4 6h16v14H4zM8 3v6M16 3v6M4 11h16'
 	};
 
 	let {

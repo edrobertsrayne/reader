@@ -13,5 +13,5 @@
 		</p>
 	</div>
 {:else}
-	<ItemList items={data.items} nextCursor={data.nextCursor} />
+	<ItemList items={data.items} nextCursor={data.nextCursor} view="inbox" />
 {/if}
