@@ -1,164 +1,9 @@
 {
+  "id": "23cc3fef-158b-4f9d-8d15-7d38af286bae",
+  "prevId": "dbaf2c41-c933-43c0-9ed0-744fff1b7443",
   "version": "6",
   "dialect": "sqlite",
-  "id": "81c694c8-bd4c-4844-a1cd-83266a8802e0",
-  "prevId": "dbaf2c41-c933-43c0-9ed0-744fff1b7443",
   "tables": {
-    "feed": {
-      "name": "feed",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "site_url": {
-          "name": "site_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "''"
-        },
-        "custom_title": {
-          "name": "custom_title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "favicon_png": {
-          "name": "favicon_png",
-          "type": "blob",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "auto_done_days": {
-          "name": "auto_done_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false,
-          "default": 30
-        },
-        "etag": {
-          "name": "etag",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "last_modified": {
-          "name": "last_modified",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "last_polled_at": {
-          "name": "last_polled_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "next_poll_at": {
-          "name": "next_poll_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "error_count": {
-          "name": "error_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "feed_user_url_idx": {
-          "name": "feed_user_url_idx",
-          "columns": [
-            "user_id",
-            "url"
-          ],
-          "isUnique": true
-        },
-        "feed_due_idx": {
-          "name": "feed_due_idx",
-          "columns": [
-            "next_poll_at"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "feed_user_id_user_id_fk": {
-          "name": "feed_user_id_user_id_fk",
-          "tableFrom": "feed",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "item": {
       "name": "item",
       "columns": {
@@ -222,20 +67,6 @@
         "site_name": {
           "name": "site_name",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "source_name": {
-          "name": "source_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "source_favicon_png": {
-          "name": "source_favicon_png",
-          "type": "blob",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -373,22 +204,6 @@
           ],
           "isUnique": true
         },
-        "item_feed_guid_idx": {
-          "name": "item_feed_guid_idx",
-          "columns": [
-            "feed_id",
-            "guid"
-          ],
-          "isUnique": true
-        },
-        "item_feed_idx": {
-          "name": "item_feed_idx",
-          "columns": [
-            "feed_id",
-            "entered_inbox_at"
-          ],
-          "isUnique": false
-        },
         "item_inbox_idx": {
           "name": "item_inbox_idx",
           "columns": [
@@ -420,15 +235,15 @@
         "item_user_id_user_id_fk": {
           "name": "item_user_id_user_id_fk",
           "tableFrom": "item",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -479,15 +294,15 @@
         "item_content_item_id_item_id_fk": {
           "name": "item_content_item_id_item_id_fk",
           "tableFrom": "item_content",
-          "tableTo": "item",
           "columnsFrom": [
             "item_id"
           ],
+          "tableTo": "item",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -633,15 +448,15 @@
         "settings_user_id_user_id_fk": {
           "name": "settings_user_id_user_id_fk",
           "tableFrom": "settings",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -692,15 +507,15 @@
         "undo_user_id_user_id_fk": {
           "name": "undo_user_id_user_id_fk",
           "tableFrom": "undo",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -816,15 +631,15 @@
         "account_user_id_user_id_fk": {
           "name": "account_user_id_user_id_fk",
           "tableFrom": "account",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -912,15 +727,15 @@
         "session_user_id_user_id_fk": {
           "name": "session_user_id_user_id_fk",
           "tableFrom": "session",
-          "tableTo": "user",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "user",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -1063,9 +878,9 @@
   "views": {},
   "enums": {},
   "_meta": {
+    "columns": {},
     "schemas": {},
-    "tables": {},
-    "columns": {}
+    "tables": {}
   },
   "internal": {
     "indexes": {}

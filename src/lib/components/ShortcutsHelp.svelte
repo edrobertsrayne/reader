@@ -39,6 +39,7 @@
 				['shift+u', 'Mark unread'],
 				['v', 'Open original'],
 				['a', 'Save an article'],
+				['/', 'Search everything'],
 				['[', 'Collapse sidebar'],
 				[']', 'Toggle info rail'],
 				['t', 'Toggle theme'],

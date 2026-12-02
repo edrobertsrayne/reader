@@ -77,6 +77,37 @@ export function showUndoToast(message: string, token: string | null): void {
 	});
 }
 
+function formatWhen(at: Date): string {
+	return new Intl.DateTimeFormat(undefined, {
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit'
+	}).format(at);
+}
+
+/** The toast copy for a triage action, shared by the lists and search results. */
+export function triageMessage(
+	action: TriageAction,
+	count: number,
+	until?: Date,
+	pinned?: boolean
+): string {
+	const multiple = count > 1 ? `${count} items ` : '';
+	switch (action) {
+		case 'done':
+			return count > 1 ? `${count} items moved to Done` : 'Moved to Done';
+		case 'snooze':
+			return until ? `Snoozed until ${formatWhen(until)}` : 'Snoozed';
+		case 'pin':
+			if (pinned) return multiple ? `${multiple}pinned` : 'Pinned';
+			return multiple ? `${multiple}unpinned` : 'Unpinned';
+		case 'inbox':
+			return count > 1 ? `${count} items moved to Inbox` : 'Moved to Inbox';
+	}
+}
+
 export type SnoozeOptionsResponse = {
 	now: string;
 	timezone: string;

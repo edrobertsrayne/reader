@@ -11,7 +11,10 @@ declare global {
 
 		// interface Error {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** The view a search was opened from, so Esc can return there. */
+			searchFrom?: string;
+		}
 		// interface Platform {}
 	}
 }

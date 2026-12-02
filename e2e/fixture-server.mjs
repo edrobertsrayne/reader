@@ -54,6 +54,20 @@ function articleBody(lead = true) {
 	return `${lead ? `<figure><img src="/image.svg" alt="A calm blue circle"><figcaption>A calm blue circle.</figcaption></figure>` : ''}${filler}`;
 }
 
+/** An otherwise ordinary article carrying one word that appears in no other fixture. */
+/** @param {string} marker */
+function searchBody(marker) {
+	return `<p>This article's private marker is ${marker}. Nothing else in the fixture uses that word.</p>${filler}`;
+}
+
+function phraseBody() {
+	return `<p>The exact sentence is the crimson ledger stays closed.</p>${filler}`;
+}
+
+function decoyBody() {
+	return `<p>Crimson is a colour mentioned here on its own.</p>${filler}<p>Later, a ledger appears in a different paragraph entirely.</p>`;
+}
+
 function headingsBody() {
 	return `
 <p>Longer pieces need a map. The contents rail is that map, built from the headings the author actually used, not from guesswork about the page.</p>
@@ -456,6 +470,60 @@ ${links}</head><body><h1>${two ? 'Two Feeds' : 'Fixture Feed'}</h1></body></html
 	}
 
 	switch (url.pathname) {
+		case '/search/alpha':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'Search Alpha', body: searchBody('quokka') })
+			);
+		case '/search/beta':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'Search Beta', body: searchBody('pangolin') })
+			);
+		case '/search/phrase':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'The Phrase Piece', body: phraseBody() })
+			);
+		case '/search/decoy':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'Scattered Crimson', body: decoyBody() })
+			);
+		case '/search/accent':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({
+					title: 'Accent Article',
+					body: `<p>A café on the corner, under a naïve sign.</p>${filler}`
+				})
+			);
+		case '/search/gamma':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'Search Gamma', body: searchBody('narwhal') })
+			);
+		case '/search/delta':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'Search Delta', body: searchBody('axolotl') })
+			);
+		case '/search/vanished':
+			return send(response, 200, 'text/html; charset=utf-8', jsOnlyPage('No Extractable Text', ''));
 		case '/triage/refresh':
 			return send(
 				response,

@@ -28,6 +28,7 @@
 		'/done': 'Done',
 		'/pinned': 'Pinned',
 		'/all': 'All',
+		'/search': 'Search',
 		'/bookmarklet': 'Bookmarklet',
 		'/settings': 'Settings'
 	};

@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { readingStyle } from '#lib/reading.ts';
 	import { hostname, readingTime, relativeTime } from '#lib/format.ts';
@@ -85,8 +86,15 @@
 
 	function backToInbox() {
 		if (document.querySelector('[role="dialog"][data-state="open"]')) return;
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the selected row rides in the query
-		void goto(`${resolve('/(app)')}?sel=${item.id}`);
+
+		const from = page.url.searchParams.get('from');
+		const target =
+			from && from.startsWith('/') && !from.startsWith('//')
+				? from
+				: `${resolve('/(app)')}?sel=${item.id}`;
+
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `from` is a runtime view
+		void goto(target, { state: page.state });
 	}
 
 	function openOriginal() {
