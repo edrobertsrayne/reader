@@ -28,3 +28,7 @@ export const PRIVATE_ORIGIN = `http://127.0.0.1:${FIXTURE_PORT + 1}`;
 
 /** The only loopback address the app may fetch from under test. */
 export const FETCH_ALLOW_LOOPBACK = `127.0.0.1:${FIXTURE_PORT}`;
+
+/** Inbound email under test: the shared secret and the domain shown in Settings. */
+export const INBOUND_EMAIL_SECRET = 'e2e-inbound-secret';
+export const INBOUND_EMAIL_DOMAIN = 'in.e2e.test';

@@ -29,6 +29,11 @@ export function hostname(url: string): string {
 	}
 }
 
+/** Whether an item's `url` is a page that can be opened. Email items use a `mid:` URI instead. */
+export function hasOriginal(url: string): boolean {
+	return /^https?:\/\//i.test(url);
+}
+
 export function initial(value: string): string {
 	return value.trim().charAt(0).toUpperCase() || '·';
 }

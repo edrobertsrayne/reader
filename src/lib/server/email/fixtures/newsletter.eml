@@ -1,0 +1,34 @@
+Received: by mx.cloudflare.net; Tue, 01 Dec 2026 08:00:01 +0000
+Message-ID: <issue-42@mail.example.org>
+Date: Tue, 01 Dec 2026 07:59:00 +0000
+From: "The Weekly Dispatch" <hello@dispatch.example.org>
+To: abcdefghijklmnop@in.reader.example.com
+Subject: Fwd: Issue 42: Boring infrastructure
+List-Id: The Weekly Dispatch <weekly.dispatch.example.org>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+
+Boring infrastructure wins. Read it at https://dispatch.example.org/42.
+
+--b1
+Content-Type: text/html; charset=utf-8
+
+<!doctype html>
+<html><head><style>.x{color:red}</style></head><body>
+<div style="display:none;max-height:0;overflow:hidden">Preheader teaser that should disappear</div>
+<table role="presentation" width="600"><tr><td>
+  <table role="presentation"><tr><td>
+    <h1>Boring infrastructure</h1>
+    <p>Most outages come from novelty, not from age. This issue looks at why dull systems keep running long after the exciting ones have been rewritten twice.</p>
+    <p>Pick the technology you can debug at three in the morning. <a href="/42">Read online</a>.</p>
+    <img src="cid:logo@dispatch" alt="logo">
+    <img src="https://dispatch.example.org/hero.png" alt="hero" width="600" height="300">
+  </td></tr></table>
+</td></tr></table>
+<img src="https://track.example.org/open.gif?id=1" width="1" height="1" alt="">
+</body></html>
+
+--b1--

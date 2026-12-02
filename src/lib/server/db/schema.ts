@@ -27,19 +27,25 @@ export const defaultTypography: Typography = {
 	lineHeight: 'normal'
 };
 
-export const settings = sqliteTable('settings', {
-	userId: text('user_id')
-		.primaryKey()
-		.notNull()
-		.references(() => user.id, { onDelete: 'cascade' }),
-	theme: text('theme', { enum: ['system', 'light', 'dark'] })
-		.notNull()
-		.default('system'),
-	sidebarOpen: integer('sidebar_open', { mode: 'boolean' }).notNull().default(true),
-	infoOpen: integer('info_open', { mode: 'boolean' }).notNull().default(true),
-	timezone: text('timezone').notNull().default(''),
-	typography: text('typography', { mode: 'json' }).$type<Typography>().notNull()
-});
+export const settings = sqliteTable(
+	'settings',
+	{
+		userId: text('user_id')
+			.primaryKey()
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		theme: text('theme', { enum: ['system', 'light', 'dark'] })
+			.notNull()
+			.default('system'),
+		sidebarOpen: integer('sidebar_open', { mode: 'boolean' }).notNull().default(true),
+		infoOpen: integer('info_open', { mode: 'boolean' }).notNull().default(true),
+		timezone: text('timezone').notNull().default(''),
+		typography: text('typography', { mode: 'json' }).$type<Typography>().notNull(),
+		/** Local part of the private inbound email address; null until the owner generates one. */
+		inboundToken: text('inbound_token')
+	},
+	(table) => [uniqueIndex('settings_inbound_token_idx').on(table.inboundToken)]
+);
 
 export type Settings = typeof settings.$inferSelect;
 
@@ -47,7 +53,13 @@ export type ItemState = 'inbox' | 'snoozed' | 'done';
 export type ExtractStatus = 'pending' | 'ok' | 'failed';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
 
-/** One subscription. `url` is the feed itself; `siteUrl` is the page it belongs to. */
+export type FeedKind = 'rss' | 'email';
+
+/**
+ * One subscription. For `rss` feeds `url` is the feed itself and `siteUrl` the page it belongs
+ * to. For `email` feeds (one per newsletter sender) `url` is `email:<sender key>`; they are never
+ * polled.
+ */
 export const feed = sqliteTable(
 	'feed',
 	{
@@ -55,6 +67,9 @@ export const feed = sqliteTable(
 		userId: text('user_id')
 			.notNull()
 			.references(() => user.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: ['rss', 'email'] })
+			.notNull()
+			.default('rss'),
 		url: text('url').notNull(),
 		siteUrl: text('site_url'),
 		title: text('title').notNull().default(''),
@@ -184,6 +199,7 @@ export type UndoFeedRow = {
 	feed: {
 		id: string;
 		userId: string;
+		kind: FeedKind;
 		url: string;
 		siteUrl: string | null;
 		title: string;
@@ -200,6 +216,8 @@ export type UndoFeedRow = {
 		updatedAt: number;
 	};
 	keptItemIds: string[];
+	/** Email feeds only: the sender block added by the unsubscribe, removed again by undo. */
+	blockedSenderKey: string | null;
 };
 
 /** A fully serialized item (and its content) so unsubscribe can restore the rows it deleted. */
@@ -273,6 +291,51 @@ export const job = sqliteTable(
 		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull()
 	},
 	(table) => [index('job_due_idx').on(table.status, table.runAt)]
+);
+
+export type InboundStatus = 'queued' | 'ingested' | 'blocked' | 'failed';
+
+/** Raw inbound mail, kept until ingested and for 30 days after so it can be re-rendered. */
+export const inboundMessage = sqliteTable(
+	'inbound_message',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		/** Message-ID header without angle brackets; a content hash when the header is missing. */
+		messageId: text('message_id').notNull(),
+		envelopeFrom: text('envelope_from'),
+		envelopeTo: text('envelope_to').notNull(),
+		/** Raw RFC 822 bytes; nulled once older than the retention window. */
+		raw: blob('raw', { mode: 'buffer' }),
+		status: text('status', { enum: ['queued', 'ingested', 'blocked', 'failed'] }).notNull(),
+		/** Subject and sender, kept after `raw` is dropped so Settings can still list failures. */
+		subject: text('subject'),
+		sender: text('sender'),
+		/** Set when the message was dropped by a block, so unblocking can queue it again. */
+		senderKey: text('sender_key'),
+		itemId: text('item_id'),
+		error: text('error'),
+		receivedAt: integer('received_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [
+		uniqueIndex('inbound_user_message_idx').on(table.userId, table.messageId),
+		index('inbound_received_idx').on(table.userId, table.receivedAt)
+	]
+);
+
+/** Senders the owner unsubscribed from; mail from them is dropped on arrival. */
+export const inboundBlock = sqliteTable(
+	'inbound_block',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		senderKey: text('sender_key').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [uniqueIndex('inbound_block_idx').on(table.userId, table.senderKey)]
 );
 
 export type Feed = typeof feed.$inferSelect;

@@ -20,7 +20,8 @@
 		close: 'M6 6l12 12M18 6L6 18',
 		select: 'M4 5h16v14H4zM8 12l3 3 5-6',
 		calendar: 'M4 6h16v14H4zM8 3v6M16 3v6M4 11h16',
-		search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35'
+		search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
+		mail: 'M3 6h18v12H3zM3 7l9 6 9-6'
 	};
 
 	let {

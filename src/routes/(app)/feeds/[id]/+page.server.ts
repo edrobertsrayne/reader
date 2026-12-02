@@ -12,6 +12,7 @@ export const load: PageServerLoad = ({ params, url }) => {
 		feed: {
 			id: feed.id,
 			title: displayTitle(feed),
+			kind: feed.kind,
 			customTitle: feed.customTitle,
 			siteUrl: feed.siteUrl,
 			url: feed.url,

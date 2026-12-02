@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Item } from '#lib/server/db/schema.ts';
-	import { hostname, readingTime, relativeTime } from '#lib/format.ts';
+	import { hasOriginal, hostname, readingTime, relativeTime } from '#lib/format.ts';
 	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
 	import { BADGE_CLASS } from '#lib/ui.ts';
@@ -249,15 +249,17 @@
 			<Icon name="arrow-right" size={16} />
 		</button>
 
-		<a
-			href={item.url}
-			target="_blank"
-			rel="noopener noreferrer external"
-			class={[actionClass, 'max-md:hidden']}
-			aria-label="Open original"
-			title="Open original (v)"
-		>
-			<Icon name="external" size={16} />
-		</a>
+		{#if hasOriginal(item.url)}
+			<a
+				href={item.url}
+				target="_blank"
+				rel="noopener noreferrer external"
+				class={[actionClass, 'max-md:hidden']}
+				aria-label="Open original"
+				title="Open original (v)"
+			>
+				<Icon name="external" size={16} />
+			</a>
+		{/if}
 	</div>
 </li>

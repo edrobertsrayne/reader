@@ -1,7 +1,8 @@
 import { and, eq, inArray } from 'drizzle-orm';
+import { hasOriginal } from '#lib/format.ts';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
-import { feed, item, itemContent, undo, type UndoRow } from './db/schema.ts';
+import { feed, inboundBlock, item, itemContent, undo, type UndoRow } from './db/schema.ts';
 
 /** How long an undo token stays valid. One level, replaced by every new action. */
 export const UNDO_WINDOW_MS = 8_000;
@@ -71,6 +72,7 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 					.values({
 						id: snapshot.id,
 						userId,
+						kind: snapshot.kind,
 						url: snapshot.url,
 						siteUrl: snapshot.siteUrl,
 						title: snapshot.title,
@@ -90,7 +92,15 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 					.onConflictDoNothing()
 					.run();
 				outcome.restored += inserted.changes;
-				outcome.feedIds.push(snapshot.id);
+				// Email feeds have nothing to poll; the caller only reschedules polls for these ids.
+				if (snapshot.kind === 'rss') outcome.feedIds.push(snapshot.id);
+				if (row.blockedSenderKey) {
+					tx.delete(inboundBlock)
+						.where(
+							and(eq(inboundBlock.userId, userId), eq(inboundBlock.senderKey, row.blockedSenderKey))
+						)
+						.run();
+				}
 
 				if (row.keptItemIds.length > 0) {
 					const reattached = tx
@@ -157,7 +167,8 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 							})
 							.onConflictDoNothing()
 							.run();
-					} else {
+					} else if (hasOriginal(snapshot.url)) {
+						// Mail has no page to fetch; an item without content stays as it was.
 						outcome.reextract.push(snapshot.id);
 					}
 				}

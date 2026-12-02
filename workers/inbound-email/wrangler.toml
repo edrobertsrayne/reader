@@ -1,0 +1,7 @@
+name = "reader-inbound"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Set both with `wrangler secret put`; neither belongs in this file.
+#   READER_INBOUND_URL     https://<app host>/api/inbound/email
+#   READER_INBOUND_SECRET  the app's INBOUND_EMAIL_SECRET
