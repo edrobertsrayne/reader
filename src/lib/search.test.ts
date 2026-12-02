@@ -12,23 +12,23 @@ describe('buildMatchQuery', () => {
 		expect(buildMatchQuery('  quiet   web  ')).toBe('"quiet" "web"*');
 	});
 
-	it('keeps a quoted phrase together and prefixes its last word', () => {
+	it('keeps a quoted phrase exact and only prefixes a bare last word', () => {
 		expect(buildMatchQuery('the "quiet web" now')).toBe('"the" "quiet web" "now"*');
-		expect(buildMatchQuery('"quiet web"')).toBe('"quiet web"*');
+		expect(buildMatchQuery('"quiet web"')).toBe('"quiet web"');
 	});
 
 	it('neutralises FTS operators and odd characters', () => {
 		expect(buildMatchQuery('foo AND bar OR NOT baz NEAR')).toBe(
 			'"foo" "AND" "bar" "OR" "NOT" "baz" "NEAR"*'
 		);
-		expect(buildMatchQuery('"a:b*')).toBe('"a:b*"*');
+		expect(buildMatchQuery('"a:b*')).toBe('"a:b*"');
 		expect(buildMatchQuery('title:hello -world (paren)')).toBe('"title:hello" "-world" "(paren)"*');
 		expect(buildMatchQuery(':*')).toBe('":*"*');
 	});
 
-	it('treats an unbalanced quote as a phrase, never an operator', () => {
-		expect(buildMatchQuery('"quiet web')).toBe('"quiet web"*');
-		expect(buildMatchQuery('foo "bar baz')).toBe('"foo" "bar baz"*');
+	it('treats an unbalanced quote as an exact phrase, never an operator', () => {
+		expect(buildMatchQuery('"quiet web')).toBe('"quiet web"');
+		expect(buildMatchQuery('foo "bar baz')).toBe('"foo" "bar baz"');
 	});
 
 	it('drops empty quoted phrases', () => {
