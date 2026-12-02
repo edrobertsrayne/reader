@@ -1,52 +1,8 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { resolve } from '$app/paths';
-	import { authClient } from '#lib/auth-client.ts';
+	import LoginForm from '#lib/components/LoginForm.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-
-	let errorMessage = $state<string | null>(null);
-	let pending = $state(false);
-
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		errorMessage = null;
-		pending = true;
-
-		const form = new FormData(event.currentTarget as HTMLFormElement);
-		const email = form.get('email');
-		const password = form.get('password');
-		if (typeof email !== 'string' || typeof password !== 'string') {
-			pending = false;
-			return;
-		}
-		const name = form.get('name');
-
-		const result = data.signUpOpen
-			? await authClient.signUp.email({
-					name: typeof name === 'string' ? name : '',
-					email,
-					password
-				})
-			: await authClient.signIn.email({ email, password });
-
-		pending = false;
-
-		if (result.error) {
-			if (data.signUpOpen) {
-				errorMessage = result.error.message || 'Could not create your account.';
-			} else {
-				errorMessage =
-					result.error.status === 401
-						? 'Wrong email or password.'
-						: result.error.message || 'Could not sign in.';
-			}
-			return;
-		}
-
-		await goto(resolve('/(app)'));
-	}
 </script>
 
 <svelte:head>
@@ -69,62 +25,6 @@
 				: 'Sign in to your reading list.'}
 		</p>
 
-		{#if errorMessage}
-			<p
-				class="mt-5 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-[12px] text-accent"
-				role="alert"
-			>
-				{errorMessage}
-			</p>
-		{/if}
-
-		<form class="mt-6 space-y-3" onsubmit={submit}>
-			{#if data.signUpOpen}
-				<label class="block">
-					<span class="mb-1 block text-[11px] font-medium text-muted">Name</span>
-					<input
-						class="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-text placeholder:text-faint focus:border-accent focus:ring-0 focus:outline-none"
-						type="text"
-						name="name"
-						id="name"
-						autocomplete="name"
-						required
-					/>
-				</label>
-			{/if}
-
-			<label class="block">
-				<span class="mb-1 block text-[11px] font-medium text-muted">Email</span>
-				<input
-					class="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-text placeholder:text-faint focus:border-accent focus:ring-0 focus:outline-none"
-					type="email"
-					name="email"
-					id="email"
-					autocomplete="email"
-					required
-				/>
-			</label>
-
-			<label class="block">
-				<span class="mb-1 block text-[11px] font-medium text-muted">Password</span>
-				<input
-					class="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-text placeholder:text-faint focus:border-accent focus:ring-0 focus:outline-none"
-					type="password"
-					name="password"
-					id="password"
-					autocomplete={data.signUpOpen ? 'new-password' : 'current-password'}
-					minlength={data.signUpOpen ? 8 : undefined}
-					required
-				/>
-			</label>
-
-			<button
-				type="submit"
-				disabled={pending}
-				class="mt-2 h-9 w-full rounded-md bg-accent text-[13px] font-medium text-bg transition-opacity hover:opacity-90 focus:outline-none disabled:opacity-60"
-			>
-				{pending ? 'Please wait…' : data.signUpOpen ? 'Create account' : 'Sign in'}
-			</button>
-		</form>
+		<LoginForm signUpOpen={data.signUpOpen} redirectTo={data.redirectTo} />
 	</div>
 </main>

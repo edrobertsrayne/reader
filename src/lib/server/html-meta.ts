@@ -18,6 +18,17 @@ function attributes(tag: string): Map<string, string> {
 	return found;
 }
 
+/** Reads the document's `<title>` text, used to label a save before extraction runs. */
+export function findPageTitle(html: string): string | null {
+	const match = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(html);
+	if (!match) return null;
+
+	const text = decodeAttribute(match[1].replace(/<[^>]*>/g, ''))
+		.replace(/\s+/g, ' ')
+		.trim();
+	return text || null;
+}
+
 /** Reads `<link rel="canonical" href>` from an HTML document, resolved against its URL. */
 export function findCanonicalLink(html: string, baseUrl: string): string | null {
 	for (const match of html.matchAll(/<link\b[^>]*>/gi)) {

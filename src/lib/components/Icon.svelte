@@ -7,6 +7,8 @@
 		external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
 		'arrow-right': 'M5 12h14M13 6l6 6-6 6',
 		'panel-right': 'M4 5h16v14H4zM15 5v14',
+		bookmark: 'M6 4h12v16l-6-4-6 4z',
+		wand: 'M15 4l5 5M4 20l11-11M6 3l.7 2.3L9 6l-2.3.7L6 9l-.7-2.3L3 6l2.3-.7z',
 		info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v6M12 7.5v.5',
 		list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
 		back: 'M19 12H5M11 6l-6 6 6 6'
