@@ -18,6 +18,7 @@
 	const failed = $derived(item.extractStatus === 'failed');
 	const pending = $derived(item.extractStatus === 'pending');
 	const hasContent = $derived(Boolean(item.content));
+	const tryingHarder = $derived(pending && hasContent);
 
 	let typography = $state<Typography>(untrack(() => data.settings.typography));
 	let sidebarOpen = $state(false);
@@ -85,6 +86,23 @@
 
 	function openOriginal() {
 		window.open(item.url, '_blank', 'noopener,noreferrer');
+	}
+
+	async function runTryHarder() {
+		try {
+			const response = await fetch(`/api/items/${item.id}`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ action: 'try-harder' })
+			});
+			if (!response.ok) {
+				toast.error('Try harder is not available right now.');
+				return;
+			}
+			await invalidateAll();
+		} catch {
+			toast.error('Could not start Try harder.');
+		}
 	}
 
 	function toggleInfo() {
@@ -268,6 +286,12 @@
 				{Math.round(progress * 100)}%
 			</span>
 
+			{#if tryingHarder}
+				<span class="px-2 text-[11px] text-muted" data-testid="try-harder-pending">
+					Trying harder…
+				</span>
+			{/if}
+
 			{#if hasContent}
 				<TypographyPopover {typography} onchange={changeTypography} />
 			{/if}
@@ -302,17 +326,30 @@
 						{item.extractError ||
 							'The page may be a video, a login wall, or an unsupported format. Your save is safe.'}
 					</p>
-					<a
-						href={item.url}
-						target="_blank"
-						rel="noopener noreferrer external"
-						class="mt-5 inline-flex h-8 items-center gap-2 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none"
-					>
-						<Icon name="external" size={14} />
-						Open original
-					</a>
+					<div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+						{#if data.tryHarder}
+							<button
+								type="button"
+								data-testid="try-harder"
+								class="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-60"
+								onclick={runTryHarder}
+							>
+								<Icon name="wand" size={14} />
+								Try harder
+							</button>
+						{/if}
+						<a
+							href={item.url}
+							target="_blank"
+							rel="noopener noreferrer external"
+							class="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none"
+						>
+							<Icon name="external" size={14} />
+							Open original
+						</a>
+					</div>
 				</div>
-			{:else if pending || !item.content}
+			{:else if !item.content}
 				<div
 					class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
 				>
@@ -395,6 +432,18 @@
 				</button>
 			</div>
 
+			{#if hasContent && data.tryHarder}
+				<button
+					type="button"
+					class="mt-1.5 flex h-8 w-full items-center gap-1.5 rounded-lg border border-border bg-bg px-2 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-60"
+					disabled={pending}
+					onclick={runTryHarder}
+				>
+					<Icon name="wand" size={14} />
+					{pending ? 'Trying harder…' : 'Try harder'}
+				</button>
+			{/if}
+
 			{#if hasContent}
 				<div class="mx-0.5 my-4">
 					<div class="mb-1.5 flex justify-between text-[12px] text-muted tabular-nums">
@@ -405,6 +454,15 @@
 						<span class="block h-full rounded bg-accent" style:width={`${progress * 100}%`}></span>
 					</span>
 				</div>
+			{/if}
+
+			{#if item.extractError && item.extractStatus === 'ok'}
+				<p
+					class="mb-3 rounded-md border border-accent/40 bg-accent/5 px-2.5 py-2 text-[11.5px] leading-relaxed text-accent"
+					role="alert"
+				>
+					{item.extractError}
+				</p>
 			{/if}
 
 			<div class="mb-3 flex rounded-lg bg-kbd p-0.5" role="tablist" aria-label="Article details">
@@ -476,6 +534,8 @@
 						</dd>
 						<dt class="text-faint">Status</dt>
 						<dd class="text-text">{read ? 'Read' : 'Unread'}</dd>
+						<dt class="text-faint">Extractor</dt>
+						<dd class="break-all text-text">{item.content?.extractor ?? '—'}</dd>
 						<dt class="text-faint">URL</dt>
 						<dd class="break-all">
 							<a

@@ -1,5 +1,12 @@
 import { json } from '@sveltejs/kit';
-import { markItemRead, setItemProgress } from '#lib/server/items.ts';
+import {
+	getItemById,
+	markItemRead,
+	markTryHarderPending,
+	setItemProgress
+} from '#lib/server/items.ts';
+import { enqueueTryHarder } from '#lib/server/jobs/extract.ts';
+import { tryHarderAvailable } from '#lib/server/playwright.ts';
 import type { RequestHandler } from './$types';
 
 export const POST: RequestHandler = async ({ locals, params, request }) => {
@@ -23,6 +30,20 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		Number.isFinite(input.progress)
 	) {
 		setItemProgress(locals.user.id, params.id, input.progress);
+		return json({ ok: true });
+	}
+
+	if (input.action === 'try-harder') {
+		const item = getItemById(params.id);
+		if (!item || item.userId !== locals.user.id) {
+			return json({ message: 'Article not found' }, { status: 404 });
+		}
+		if (!(await tryHarderAvailable())) {
+			return json({ message: 'Try harder is not available on this server.' }, { status: 409 });
+		}
+
+		markTryHarderPending(item.id);
+		enqueueTryHarder(item.id);
 		return json({ ok: true });
 	}
 

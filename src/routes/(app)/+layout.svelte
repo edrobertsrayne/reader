@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { Tooltip } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
 	import { authClient } from '#lib/auth-client.ts';
@@ -14,6 +15,7 @@
 
 	let sidebarOpen = $state(untrack(() => data.settings.sidebarOpen));
 	let saveOpen = $state(false);
+	const title = $derived(page.url.pathname === '/bookmarklet' ? 'Bookmarklet' : 'Inbox');
 
 	async function saveSettings(patch: Record<string, unknown>) {
 		try {
@@ -168,6 +170,29 @@
 						'flex h-8 w-full items-center gap-2 rounded-md px-2 text-[12px] text-muted hover:bg-hover hover:text-text focus:outline-none',
 						!sidebarOpen && 'justify-center px-0'
 					]}
+					aria-label="Bookmarklet"
+					onclick={() => void goto(resolve('/(app)/bookmarklet'))}
+				>
+					<Icon name="bookmark" size={15} class="shrink-0" />
+					{#if sidebarOpen}<span>Bookmarklet</span>{/if}
+				</Tooltip.Trigger>
+				<Tooltip.Portal>
+					<Tooltip.Content
+						sideOffset={8}
+						class="z-50 rounded-md border border-border bg-bg px-2 py-1 text-[11px] text-muted shadow-sm"
+					>
+						Save from anywhere
+					</Tooltip.Content>
+				</Tooltip.Portal>
+			</Tooltip.Root>
+
+			<Tooltip.Root>
+				<Tooltip.Trigger
+					type="button"
+					class={[
+						'flex h-8 w-full items-center gap-2 rounded-md px-2 text-[12px] text-muted hover:bg-hover hover:text-text focus:outline-none',
+						!sidebarOpen && 'justify-center px-0'
+					]}
 					aria-label="Sign out"
 					onclick={signOut}
 				>
@@ -188,7 +213,7 @@
 
 	<main class="flex min-w-0 flex-1 flex-col">
 		<header class="flex h-[52px] shrink-0 items-center border-b border-border px-5">
-			<h1 class="text-[13px] font-medium">Inbox</h1>
+			<h1 class="text-[13px] font-medium">{title}</h1>
 		</header>
 		<div class="flex-1 overflow-y-auto">
 			{@render children()}

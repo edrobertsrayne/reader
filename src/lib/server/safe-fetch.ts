@@ -180,6 +180,15 @@ function timeoutError(): FetchTimeoutError {
 	return new FetchTimeoutError('The page took too long to respond');
 }
 
+/**
+ * The one address check for a URL that is about to leave the server, shared by `fetchPage` and
+ * the Playwright renderer. Throws `UrlBlockedError` for schemes or addresses that are not allowed.
+ */
+export async function assertPublicTarget(url: URL): Promise<void> {
+	validateUrl(url);
+	await assertPublicHost(url.hostname, url);
+}
+
 async function readCapped(
 	response: Response,
 	maxBytes: number,

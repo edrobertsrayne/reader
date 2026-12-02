@@ -252,3 +252,31 @@ export function markExtractFailed(itemId: string, message: string): void {
 		.where(eq(item.id, itemId))
 		.run();
 }
+
+/** Marks an item as being re-rendered by "Try harder"; the reader polls while it is pending. */
+export function markTryHarderPending(itemId: string): void {
+	db.update(item)
+		.set({ extractStatus: 'pending', extractError: null, updatedAt: new Date() })
+		.where(eq(item.id, itemId))
+		.run();
+}
+
+/** "Try harder" finished without a better result, so the existing content stays untouched. */
+export function markTryHarderFinished(itemId: string): void {
+	db.update(item)
+		.set({ extractStatus: 'ok', extractError: null, updatedAt: new Date() })
+		.where(eq(item.id, itemId))
+		.run();
+}
+
+/** "Try harder" failed on an item that already has content; keep the article and explain. */
+export function markTryHarderFailed(itemId: string, message: string): void {
+	db.update(item)
+		.set({
+			extractStatus: 'ok',
+			extractError: `Try harder failed: ${message}`,
+			updatedAt: new Date()
+		})
+		.where(eq(item.id, itemId))
+		.run();
+}

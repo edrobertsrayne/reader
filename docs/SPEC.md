@@ -111,6 +111,7 @@ UI libraries: Bits UI for dialogs, popovers, dropdown menus, date picker and too
 - Built by Railpack (Dokploy build type). Node version from `engines` in `package.json`; start command is the `start` script (`node build`), which also stops Railpack serving the Vite output as a static site. `.dockerignore` limits the build context.
 - The build has no runtime env or volume: `src/env.ts` makes variables optional only while building, and the build opens an in-memory database.
 - Named Docker volume `reader-data` mounted at `/data`. Env: `ORIGIN=https://<hostname>`, `DATABASE_URL=/data/reader.db`, `BETTER_AUTH_SECRET`.
+- "Try harder" ships only when the build enables Railpack's Playwright integration (`RAILPACK_NODE_PLAYWRIGHT_INSTALL=1` as a build env). Without Chromium the app boots normally and hides the button.
 - SQLite in WAL mode. One replica only.
 - Health check: `/healthz`, which checks the database responds.
 - Backups: nightly SQLite online backup to `/data/backups/reader-YYYYMMDD.db`, keep 14. Dokploy volume backup of `reader-data` to Cloudflare R2 (S3-compatible), fast mode.
