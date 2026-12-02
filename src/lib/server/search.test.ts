@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { now } from './clock.ts';
+import { db } from './db/index.ts';
+import { item, user } from './db/schema.ts';
+import { searchItems } from './search.ts';
 
 beforeEach(() => {
 	db.delete(item).run();

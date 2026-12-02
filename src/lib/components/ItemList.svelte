@@ -266,6 +266,11 @@
 		);
 		if (sentinel) observer.observe(sentinel);
 
+		// A history return can mount this component before SvelteKit refreshes `page.url`; read the
+		// real URL once the DOM exists so the selected row is restored.
+		const fromUrl = new URL(window.location.href).searchParams.get('sel');
+		if (fromUrl && rows.some((row) => row.id === fromUrl)) selectedId = fromUrl;
+
 		// A selection restored from ?sel= may be below the fold; bring it into view without moving
 		// the page when it is already visible.
 		if (selectedId) {

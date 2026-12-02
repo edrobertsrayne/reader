@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { CalendarDateTime, fromAbsolute, toCalendarDateTime } from '@internationalized/date';
+	import { OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 	import { DatePicker, Dialog, DropdownMenu } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import type { SnoozePreset } from '#lib/snooze.ts';
@@ -219,7 +220,7 @@
 				</button>
 				<button
 					type="button"
-					class="h-8 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-50"
+					class={OUTLINE_BUTTON_CLASS}
 					disabled={!picked}
 					onclick={confirmPicker}
 				>

@@ -195,6 +195,52 @@ async function assertPublicHost(hostname: string, url: URL): Promise<void> {
 	}
 }
 
+type LookupOptions = { family?: number; hints?: number; all?: boolean };
+
+/**
+ * The DNS lookup Chromium would otherwise do is done here, after validation, and its answer is
+ * handed straight to the socket. A hostname that rebounds between the pre-check and the connection
+ * therefore cannot connect to a private address: this lookup refuses every private answer.
+ */
+const guardedLookup: LookupFunction = (hostname, options, callback) => {
+	const host = hostname.replace(/^\[|\]$/g, '').toLowerCase();
+	const allowed = allowedLoopbackHostname();
+
+	lookup(host, { all: true, order: 'verbatim' })
+		.then((addresses) => {
+			if (addresses.length === 0) {
+				callback(Object.assign(new Error(`Could not resolve ${host}`), { code: 'ENOTFOUND' }), '');
+				return;
+			}
+
+			if (allowed !== host) {
+				for (const { address } of addresses) {
+					if (isPrivateIp(address)) {
+						callback(
+							Object.assign(new UrlBlockedError(`Private address: ${host} -> ${address}`), {
+								code: 'EACCES'
+							}),
+							''
+						);
+						return;
+					}
+				}
+			}
+
+			if ((options as LookupOptions).all) {
+				callback(null, addresses);
+				return;
+			}
+			callback(null, addresses[0].address, addresses[0].family);
+		})
+		.catch((error: Error) => {
+			callback(Object.assign(error, { code: 'ENOTFOUND' }), '');
+		});
+};
+
+/** Connections made by this app resolve through the address check above and nowhere else. */
+const dispatcher = new Agent({ connect: { lookup: guardedLookup } });
+
 function validateUrl(url: URL): void {
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
 		throw new UrlBlockedError('Only http and https URLs can be fetched');
@@ -229,7 +275,7 @@ async function readCapped(
 	}
 	if (!response.body) return Buffer.alloc(0);
 
-	const reader = response.body.getReader();
+	const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
 	const cap = headLimit ?? maxBytes;
 	const chunks: Buffer[] = [];
 	let total = 0;

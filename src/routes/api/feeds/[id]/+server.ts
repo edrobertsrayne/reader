@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import {
 	displayTitle,
 	markAllFeedDone,
@@ -10,8 +11,8 @@ import type { RequestHandler } from './$types';
 
 type Input = { action?: unknown; title?: unknown; days?: unknown };
 
-export const POST: RequestHandler = async ({ locals, params, request }) => {
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const POST: RequestHandler = async ({ params, request }) => {
+	const user = requireApiUser();
 
 	let body: unknown;
 	try {
@@ -28,7 +29,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 			if (!title || title.length > 120) {
 				return json({ message: 'Enter a feed name of up to 120 characters.' }, { status: 400 });
 			}
-			const updated = setFeedTitle(locals.user.id, params.id, title);
+			const updated = setFeedTitle(user.id, params.id, title);
 			if (!updated) return json({ message: 'Feed not found' }, { status: 404 });
 			return json({ ok: true, title: displayTitle(updated) });
 		}
@@ -44,19 +45,19 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 					{ status: 400 }
 				);
 			}
-			const updated = setFeedAutoDoneDays(locals.user.id, params.id, days);
+			const updated = setFeedAutoDoneDays(user.id, params.id, days);
 			if (!updated) return json({ message: 'Feed not found' }, { status: 404 });
 			return json({ ok: true, autoDoneDays: updated.autoDoneDays });
 		}
 
 		case 'done-all': {
-			const result = markAllFeedDone(locals.user.id, params.id);
+			const result = markAllFeedDone(user.id, params.id);
 			if (!result) return json({ message: 'Feed not found' }, { status: 404 });
 			return json(result);
 		}
 
 		case 'unsubscribe': {
-			const result = unsubscribeFeed(locals.user.id, params.id);
+			const result = unsubscribeFeed(user.id, params.id);
 			if (!result) return json({ message: 'Feed not found' }, { status: 404 });
 			return json({ ok: true, ...result });
 		}

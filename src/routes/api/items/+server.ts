@@ -1,17 +1,12 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import { listItems, parseListView } from '#lib/server/items.ts';
 import { listFeedItems } from '#lib/server/feeds/store.ts';
 import { SaveError, saveArticle } from '#lib/server/save.ts';
 import type { RequestHandler } from './$types';
 
-function signedInUser(locals: App.Locals) {
-	if (!locals.user) return null;
-	return locals.user;
-}
-
-export const GET: RequestHandler = ({ locals, url }) => {
-	const user = signedInUser(locals);
-	if (!user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const GET: RequestHandler = ({ url }) => {
+	const user = requireApiUser();
 
 	const feedId = url.searchParams.get('feedId');
 	if (feedId) return json(listFeedItems(user.id, feedId, url.searchParams.get('cursor')));
@@ -21,9 +16,8 @@ export const GET: RequestHandler = ({ locals, url }) => {
 };
 
 /** Saves an article by URL. The save dialog uses the form action; tests and the bookmarklet use this. */
-export const POST: RequestHandler = async ({ locals, request }) => {
-	const user = signedInUser(locals);
-	if (!user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const POST: RequestHandler = async ({ request }) => {
+	const user = requireApiUser();
 
 	let body: unknown;
 	try {

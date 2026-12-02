@@ -27,7 +27,10 @@
 				}
 
 				void goto(resolve('/(app)/search'), {
-					state: { searchFrom: page.url.pathname + page.url.search },
+					state: {
+						searchFrom: page.url.pathname + page.url.search,
+						searchDepth: history.length + 1
+					},
 					persistState: true
 				});
 			})

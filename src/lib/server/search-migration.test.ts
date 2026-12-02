@@ -116,6 +116,8 @@ describe('search FTS migration', () => {
 
 		db.prepare('DELETE FROM item WHERE id = ?').run('one');
 		expect(matches('louder')).toEqual([]);
+
+		expect(() => db.exec("INSERT INTO item_fts(item_fts) VALUES('integrity-check')")).not.toThrow();
 	});
 
 	it('does not leave stale terms behind when content is updated or deleted', () => {

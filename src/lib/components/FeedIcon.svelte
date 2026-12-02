@@ -11,8 +11,9 @@
 	let { name, faviconUrl = null, size = 16, class: className = '' }: Props = $props();
 
 	let failedUrl = $state<string | null>(null);
-	const hue = $derived(
-		[...name].reduce((total, character) => (total * 31 + character.charCodeAt(0)) % 360, 17)
+	const paletteSize = 6;
+	const tone = $derived(
+		[...name].reduce((total, character) => (total * 31 + character.charCodeAt(0)) % paletteSize, 5)
 	);
 </script>
 
@@ -34,7 +35,7 @@
 		class={['grid shrink-0 place-items-center rounded-[4px] font-bold text-bg', className]}
 		style:width={`${size}px`}
 		style:height={`${size}px`}
-		style:background-color={`hsl(${hue} 30% 45%)`}
+		style:background-color={`var(--feed-icon-${tone})`}
 		style:font-size={`${Math.max(8, Math.round(size * 0.58))}px`}
 		aria-hidden="true"
 	>

@@ -65,6 +65,33 @@ test('e marks done, the Done view shows it, and z restores it to the same place'
 	await expect(page.getByTestId('inbox-row').nth(1)).toContainText('Triage Two');
 });
 
+test('Escape from search returns to the row selected before it', async ({ page }) => {
+	await saveAll(
+		page,
+		['/triage/one', '/triage/two', '/triage/three'],
+		['Triage One', 'Triage Two', 'Triage Three']
+	);
+
+	await page.goto('/');
+	await waitForHydration(page);
+	const rows = page.getByTestId('inbox-row');
+	await expect(rows.first().locator('button[aria-current="true"]')).toBeVisible();
+
+	await page.keyboard.press('j');
+	await expect(rows.nth(1).locator('button[aria-current="true"]')).toBeVisible();
+	const selectedId = await rows.nth(1).getAttribute('data-item-id');
+	expect(selectedId).toBeTruthy();
+
+	await page.keyboard.press('/');
+	await expect(page).toHaveURL(/\/search$/);
+	await page.keyboard.press('Escape');
+
+	await expect(page).toHaveURL((url) => url.searchParams.get('sel') === selectedId);
+	await expect(
+		page.locator(`[data-item-id="${selectedId}"] button[aria-current="true"]`)
+	).toBeVisible();
+});
+
 test('the toast Undo restores the item with the mouse', async ({ page }) => {
 	await saveAll(page, ['/triage/toast'], ['Triage Toast']);
 

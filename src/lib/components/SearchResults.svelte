@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
+	import { OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 	import { goto, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -228,7 +229,7 @@
 	<div class="mx-auto flex max-w-[896px] justify-center pb-8">
 		<button
 			type="button"
-			class="h-8 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-50"
+			class={OUTLINE_BUTTON_CLASS}
 			disabled={loadingMore}
 			onclick={() => void loadMore()}
 		>

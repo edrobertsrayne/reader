@@ -65,7 +65,7 @@
 
 	<button
 		type="button"
-		class="flex w-full items-center gap-3 py-3 pr-5 pl-5 text-left group-hover:pr-20 focus:outline-none max-md:pr-36"
+		class="flex w-full items-center gap-4 py-3 pr-5 pl-5 text-left group-hover:pr-20 focus:outline-none max-md:pr-36"
 		onclick={() => {
 			onselect();
 			if (!bulkMode) onopen();

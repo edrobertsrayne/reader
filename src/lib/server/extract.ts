@@ -57,6 +57,94 @@ function replaceIframes(root: ParentNode, document: Document, baseUrl: string): 
 	}
 }
 
+function absolute(value: string | null, baseUrl: string): string | null {
+	if (!value) return null;
+	try {
+		const url = new URL(value, baseUrl);
+		return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+	} catch {
+		return null;
+	}
+}
+
+function imageSource(value: string | null, baseUrl: string): string | null {
+	if (!value) return null;
+	if (value.trim().toLowerCase().startsWith('data:')) return value;
+	return absolute(value, baseUrl);
+}
+
+function absolutizeSrcset(value: string, baseUrl: string): string {
+	return value
+		.split(',')
+		.map((candidate) => {
+			const [source, ...descriptor] = candidate.trim().split(/\s+/);
+			const resolved = imageSource(source, baseUrl);
+			return resolved ? [resolved, ...descriptor].join(' ') : candidate.trim();
+		})
+		.join(', ');
+}
+
+const FORBID_TAGS = [
+	'script',
+	'style',
+	'form',
+	'input',
+	'button',
+	'select',
+	'textarea',
+	'option',
+	'object',
+	'embed',
+	'link',
+	'meta',
+	'base'
+];
+const FORBID_ATTR = ['style'];
+const ADD_ATTR = ['referrerpolicy', 'loading', 'decoding'];
+
+/**
+ * The one sanitizer for article and feed HTML: absolutizes links and images, turns embeds into
+ * links, stops images sending a referrer, and applies the single DOMPurify policy.
+ */
+export function sanitizeArticleHtml(html: string, document: Document, baseUrl: string): string {
+	const window = document.defaultView;
+	if (!window) throw new ExtractionError('The page could not be sanitized');
+
+	const container = document.createElement('div');
+	container.innerHTML = html;
+
+	for (const anchor of [...container.querySelectorAll('a[href]')]) {
+		const href = absolute(anchor.getAttribute('href'), baseUrl);
+		if (href) anchor.setAttribute('href', href);
+	}
+
+	for (const image of [...container.querySelectorAll('img')]) {
+		const src = imageSource(image.getAttribute('src'), baseUrl);
+		if (src) image.setAttribute('src', src);
+		else image.removeAttribute('src');
+
+		const srcset = image.getAttribute('srcset');
+		if (srcset) image.setAttribute('srcset', absolutizeSrcset(srcset, baseUrl));
+
+		image.setAttribute('referrerpolicy', 'no-referrer');
+		image.setAttribute('loading', 'lazy');
+		image.setAttribute('decoding', 'async');
+	}
+
+	replaceIframes(container, document, baseUrl);
+
+	const purify = createDOMPurify(window);
+	return purify.sanitize(container.innerHTML, {
+		FORBID_TAGS,
+		FORBID_ATTR,
+		ADD_ATTR,
+		KEEP_CONTENT: false
+	});
+}
+
+/** Feed summaries are sanitized by the same path; this is the tag they record in item_content. */
+export const FEED_SUMMARY_EXTRACTOR = 'feed-summary@1';
+
 function headingId(text: string, index: number): string {
 	const slug = text
 		.toLowerCase()

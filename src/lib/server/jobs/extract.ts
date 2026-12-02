@@ -48,6 +48,7 @@ export function enqueueTryHarder(itemId: string): void {
 }
 
 function failureMessage(error: Error): string {
+	if (error instanceof PermanentJobError) return error.message;
 	if (error instanceof UrlBlockedError) return 'That address is not allowed.';
 	if (error instanceof FetchTimeoutError) return 'The site took too long to respond.';
 	if (error instanceof FetchUnreachableError) return 'Could not reach the site.';

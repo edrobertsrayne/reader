@@ -1,13 +1,9 @@
 import { error, json } from '@sveltejs/kit';
 import { isIanaTimeZone } from '#lib/snooze.ts';
 import type { Theme, Typography } from '#lib/server/db/schema.ts';
+import { requireApiUser } from '#lib/server/session.ts';
 import { getSettings, updateSettings, type SettingsPatch } from '#lib/server/settings.ts';
 import type { RequestHandler } from './$types';
-
-function signedInUser(locals: App.Locals) {
-	if (!locals.user) error(401, 'Unauthorized');
-	return locals.user;
-}
 
 const themes: Theme[] = ['system', 'light', 'dark'];
 
@@ -26,13 +22,13 @@ function isTypography(value: unknown): value is Typography {
 	);
 }
 
-export const GET: RequestHandler = ({ locals }) => {
-	const user = signedInUser(locals);
+export const GET: RequestHandler = () => {
+	const user = requireApiUser();
 	return json(getSettings(user.id));
 };
 
-export const POST: RequestHandler = async ({ locals, request }) => {
-	const user = signedInUser(locals);
+export const POST: RequestHandler = async ({ request }) => {
+	const user = requireApiUser();
 
 	let body: unknown;
 	try {

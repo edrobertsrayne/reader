@@ -136,9 +136,9 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 						pinned: snapshot.pinned,
 						readAt: dateOrNull(snapshot.readAt),
 						progress: snapshot.progress,
-						// The content row was deleted with the item; re-extract after restore.
-						extractStatus: 'pending',
-						extractError: null,
+						// A restored summary is readable immediately; only a missing body needs fetching.
+						extractStatus: content ? 'ok' : 'pending',
+						extractError: content ? snapshot.extractError : null,
 						createdAt: new Date(snapshot.createdAt),
 						updatedAt: at
 					})

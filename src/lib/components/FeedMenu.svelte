@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Dialog, DropdownMenu } from 'bits-ui';
+	import { OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { showUndoToast } from '#lib/triage-client.ts';
@@ -204,7 +205,7 @@
 					<button
 						type="submit"
 						disabled={pending || name.trim().length === 0}
-						class="h-8 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-50"
+						class={OUTLINE_BUTTON_CLASS}
 					>
 						{pending ? 'Saving…' : 'Save'}
 					</button>

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
 	advanceClock,
 	resetClock,
+	rowFor,
 	saveViaApi,
 	signInAsOwner,
 	waitForHydration
@@ -240,6 +241,71 @@ test('unsubscribe keeps the pinned item, and undo restores the feed and its item
 	await expect(feedLink).toBeVisible({ timeout: 15_000 });
 	await feedLink.click();
 	await expect(page.getByTestId('inbox-row')).toHaveCount(10, { timeout: 30_000 });
+});
+
+test('a feed entry whose page canonical matches a saved item does not resurrect it', async ({
+	page
+}) => {
+	const savedId = await saveViaApi(page, `${FIXTURE_ORIGIN}/article`);
+	await openInbox(page);
+	await expect(rowFor(page, 'The Quiet Web')).toHaveAttribute('data-status', 'ok', {
+		timeout: 30_000
+	});
+	await page.request.post('/api/triage', { data: { action: 'done', ids: [savedId] } });
+
+	await subscribeViaApi(page, '/feeds/rss.xml');
+	await openInbox(page);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(10, { timeout: 30_000 });
+
+	await page.request.get(`${FIXTURE_ORIGIN}/feeds/control/add-canonical-saved`);
+	await advanceClock(page, HALF_HOUR);
+	await openInbox(page);
+
+	// The entry was discarded instead of merging into and reopening the done article.
+	await expect(page.getByTestId('inbox-row')).toHaveCount(10, { timeout: 30_000 });
+	await expect(page.locator(`[data-item-id="${savedId}"]`)).toHaveCount(0);
+
+	// Two more polls must not insert it again.
+	await advanceClock(page, HALF_HOUR);
+	await advanceClock(page, HALF_HOUR);
+
+	await page.goto('/done');
+	await waitForHydration(page);
+	await expect(page.locator(`[data-item-id="${savedId}"]`)).toHaveAttribute('data-state', 'done');
+
+	const all = (await (await page.request.get('/api/items?view=all')).json()) as {
+		items: Array<{ id: string; title: string; state: string }>;
+	};
+	const quiet = all.items.filter((item) => item.title === 'The Quiet Web');
+	expect(quiet).toHaveLength(1);
+	expect(quiet[0]).toMatchObject({ id: savedId, state: 'done' });
+});
+
+test('a no-GUID feed does not re-insert entries whose page canonical matches a saved item', async ({
+	page
+}) => {
+	const savedId = await saveViaApi(page, `${FIXTURE_ORIGIN}/article`);
+	await openInbox(page);
+	await expect(rowFor(page, 'The Quiet Web')).toHaveAttribute('data-status', 'ok', {
+		timeout: 30_000
+	});
+	await page.request.post('/api/triage', { data: { action: 'done', ids: [savedId] } });
+
+	await subscribeViaApi(page, '/feeds/noguid.xml');
+	await advanceClock(page, HALF_HOUR);
+	await openInbox(page);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(0, { timeout: 30_000 });
+
+	await advanceClock(page, HALF_HOUR);
+	await openInbox(page);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(0);
+
+	const all = (await (await page.request.get('/api/items?view=all')).json()) as {
+		items: Array<{ id: string; title: string; state: string }>;
+	};
+	const quiet = all.items.filter((item) => item.title === 'The Quiet Web');
+	expect(quiet).toHaveLength(1);
+	expect(quiet[0]).toMatchObject({ id: savedId, state: 'done' });
 });
 
 test('a failing feed shows a sidebar badge and its error in the menu', async ({ page }) => {

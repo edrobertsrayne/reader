@@ -1,7 +1,7 @@
 import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
-import { item, itemContent, type Item, type ItemContent } from './db/schema.ts';
+import { feedSeen, item, itemContent, type Item, type ItemContent } from './db/schema.ts';
 import type { ExtractedArticle } from './extract.ts';
 
 export const INBOX_PAGE_SIZE = 50;

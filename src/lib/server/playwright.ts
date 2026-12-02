@@ -1,6 +1,7 @@
 import type { Browser, CDPSession } from 'playwright';
 import playwrightPackage from 'playwright/package.json' with { type: 'json' };
 import { FETCH_MAX_BYTES, USER_AGENT, assertPublicTarget } from './safe-fetch.ts';
+import { now } from './clock.ts';
 
 export const PLAYWRIGHT_EXTRACTOR = `playwright@${playwrightPackage.version}`;
 
@@ -61,13 +62,30 @@ function loadPlaywright(): Promise<PlaywrightModule> {
  * failure is retried after a short TTL so installing the browser does not require a restart.
  */
 export function tryHarderAvailable(): Promise<boolean> {
-	return (availability ??= loadPlaywright()
+	if (available === true) return Promise.resolve(true);
+	if (available === false && now().getTime() - checkedAt < AVAILABILITY_RETRY_MS) {
+		return Promise.resolve(false);
+	}
+	if (availability) return availability;
+
+	const probe = loadPlaywright()
 		.then(({ chromium }) => chromium.launch({ headless: true, timeout: 10_000 }))
 		.then(async (browser) => {
 			await browser.close();
 			return true;
 		})
-		.catch(() => false));
+		.catch(() => false)
+		.then((result) => {
+			available = result;
+			checkedAt = now().getTime();
+			return result;
+		});
+
+	const pending = probe.finally(() => {
+		if (availability === pending) availability = undefined;
+	});
+	availability = pending;
+	return pending;
 }
 
 function isTrackerHost(hostname: string): boolean {
@@ -271,14 +289,26 @@ export async function renderPage(input: string): Promise<{ html: string; finalUr
 
 			// A bounded network-idle wait catches the first round of JavaScript rendering. Analytics
 			// and long-polling are already gone, so this settles quickly or times out harmlessly.
-			await page
-				.waitForLoadState('networkidle', { timeout: NETWORK_IDLE_TIMEOUT_MS })
-				.catch(() => undefined);
-			await page.waitForTimeout(SETTLE_MS);
+			// Stopping an oversized response can also abort these waits, so size wins over the error.
+			try {
+				await page
+					.waitForLoadState('networkidle', { timeout: NETWORK_IDLE_TIMEOUT_MS })
+					.catch(() => undefined);
+				await page.waitForTimeout(SETTLE_MS);
+			} catch (error) {
+				if (policy.tooLarge) throw new RenderError('The rendered page was too large.');
+				throw error;
+			}
 
 			if (policy.tooLarge) throw new RenderError('The rendered page was too large.');
 
-			const html = await page.content();
+			let html: string;
+			try {
+				html = await page.content();
+			} catch (error) {
+				if (policy.tooLarge) throw new RenderError('The rendered page was too large.');
+				throw error;
+			}
 			if (Buffer.byteLength(html, 'utf8') > FETCH_MAX_BYTES) {
 				throw new RenderError('The rendered page was too large.');
 			}

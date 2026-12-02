@@ -655,7 +655,10 @@ export function unsubscribeFeed(
 
 	const feedSnapshot = serializeFeedSnapshot(current);
 	feedSnapshot.keptItemIds = result.kept;
-	const rows: UndoRow[] = [feedSnapshot, ...result.untouched.map(serializeDeletedItem)];
+	const rows: UndoRow[] = [
+		feedSnapshot,
+		...result.untouched.map((row) => serializeDeletedItem(row, result.contents.get(row.id) ?? null))
+	];
 	const undoToken = recordUndo(userId, rows);
 
 	return {

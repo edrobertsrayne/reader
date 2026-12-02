@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import { markDone, moveToInbox, snooze, togglePin } from '#lib/server/triage.ts';
 import type { RequestHandler } from './$types';
 
@@ -9,8 +10,8 @@ function validIds(value: unknown): string[] {
 	return [...new Set(value.filter((id): id is string => typeof id === 'string' && id.length > 0))];
 }
 
-export const POST: RequestHandler = async ({ locals, request }) => {
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const POST: RequestHandler = async ({ request }) => {
+	const user = requireApiUser();
 
 	let body: unknown;
 	try {
@@ -27,17 +28,17 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
 	switch (input.action) {
 		case 'done':
-			return json(markDone(locals.user.id, ids));
+			return json(markDone(user.id, ids));
 		case 'inbox':
-			return json(moveToInbox(locals.user.id, ids));
+			return json(moveToInbox(user.id, ids));
 		case 'pin':
-			return json(togglePin(locals.user.id, ids));
+			return json(togglePin(user.id, ids));
 		case 'snooze': {
 			const until = typeof input.until === 'string' ? new Date(input.until) : null;
 			if (!until || !Number.isFinite(until.getTime())) {
 				return json({ message: 'Expected an ISO snooze time' }, { status: 400 });
 			}
-			return json(snooze(locals.user.id, ids, until));
+			return json(snooze(user.id, ids, until));
 		}
 		default:
 			return json({ message: 'Unknown action' }, { status: 400 });

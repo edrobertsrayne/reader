@@ -129,6 +129,20 @@ const privateRequestArticle = `
 ${filler}
 </article></main>`;
 
+const websocketArticle = `
+<main><article>
+<h1>A WebSocket Article</h1>
+<p>This page tried to open a WebSocket while it rendered, and the article still arrived afterwards.</p>
+${filler}
+</article></main>`;
+
+const oversizedFetchArticle = `
+<main><article>
+<h1>An Oversized Fetch Article</h1>
+<p>This page downloaded a chunked response larger than the fetch cap while it rendered.</p>
+${filler}
+</article></main>`;
+
 const feed = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
 <channel>
@@ -345,6 +359,16 @@ const server = createServer((request, response) => {
 				title: `Feed New Entry ${rssVersion}`,
 				link: `/feed-article/new-${rssVersion}`,
 				summary: `<p>New feed summary ${rssVersion}</p>`
+			});
+			return send(response, 200, 'application/json', JSON.stringify({ ok: true }));
+		}
+		if (action === 'add-canonical-saved') {
+			rssVersion += 1;
+			rssExtras.unshift({
+				guid: `canonical-saved-${rssVersion}`,
+				title: 'A Saved Article From The Feed (canonical)',
+				link: '/canonical-feed-article?source=rss',
+				summary: '<p>This entry points at a page whose canonical is already saved.</p>'
 			});
 			return send(response, 200, 'application/json', JSON.stringify({ ok: true }));
 		}
@@ -574,6 +598,17 @@ ${links}</head><body><h1>${two ? 'Two Feeds' : 'Fixture Feed'}</h1></body></html
 				'text/html; charset=utf-8',
 				page({ title: 'A Bookmarked Login Page', body: articleBody(false) })
 			);
+		case '/canonical-feed-article':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({
+					title: 'A Feed Canonical Article',
+					body: articleBody(false),
+					head: `<link rel="canonical" href="${BASE}/article">`
+				})
+			);
 		case '/rendered':
 			return send(
 				response,
@@ -594,6 +629,49 @@ ${links}</head><body><h1>${two ? 'Two Feeds' : 'Fixture Feed'}</h1></body></html
 					`fetch('/__render-private-attempted').catch(() => {});fetch('/__redirect-private').catch(() => {});fetch('http://127.0.0.1:${PRIVATE_PORT}/secret').catch(() => {});setTimeout(() => { document.getElementById('app').innerHTML = ${JSON.stringify(privateRequestArticle)}; }, 300);`
 				)
 			);
+		case '/render-websocket':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				jsOnlyPage(
+					'A WebSocket Article',
+					`try { const socket = new WebSocket('ws://127.0.0.1:${PRIVATE_PORT}/ws'); socket.onopen = () => {}; } catch {}setTimeout(() => { document.getElementById('app').innerHTML = ${JSON.stringify(websocketArticle)}; }, 300);`
+				)
+			);
+		case '/render-chunked':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				jsOnlyPage(
+					'An Oversized Fetch Article',
+					`setTimeout(() => { fetch('/__chunked-large').then((response) => response.arrayBuffer()).catch(() => {}); }, 100);setTimeout(() => { document.getElementById('app').innerHTML = ${JSON.stringify(oversizedFetchArticle)}; }, 1000);`
+				)
+			);
+		case '/__chunked-large': {
+			response.writeHead(200, {
+				'content-type': 'application/octet-stream',
+				'cache-control': 'no-store'
+			});
+			response.on('error', () => {});
+			const chunk = 'x'.repeat(256 * 1024);
+			let sent = 0;
+			const timer = setInterval(() => {
+				if (response.destroyed) {
+					clearInterval(timer);
+					return;
+				}
+				response.write(chunk);
+				sent += chunk.length;
+				if (sent >= 12 * 1024 * 1024) {
+					clearInterval(timer);
+					response.end();
+				}
+			}, 5);
+			response.on('close', () => clearInterval(timer));
+			return;
+		}
 		case '/__redirect-private':
 			response.writeHead(302, { location: `http://127.0.0.1:${PRIVATE_PORT}/redirected` });
 			response.end();
@@ -706,6 +784,12 @@ const privateServer = createServer((_request, response) => {
 	privateHits += 1;
 	response.writeHead(200, { 'content-type': 'text/plain' });
 	response.end('private');
+});
+
+// A browser WebSocket handshake arrives as an upgrade request; count it as a leak too.
+privateServer.on('upgrade', (_request, socket) => {
+	privateHits += 1;
+	socket.destroy();
 });
 
 privateServer.listen(PRIVATE_PORT, '127.0.0.1');

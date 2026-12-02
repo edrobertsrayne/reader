@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 	import { Dialog } from 'bits-ui';
 	import { invalidateAll } from '$app/navigation';
 	import { registerShortcut } from '#lib/keyboard.ts';
@@ -157,9 +158,11 @@
 		} catch {
 			if (mine === importSequence) error = 'Could not import that OPML file.';
 		} finally {
-			importing = false;
-			pending = false;
-			input.value = '';
+			if (mine === importSequence) {
+				importing = false;
+				pending = false;
+				input.value = '';
+			}
 		}
 	}
 
@@ -285,7 +288,7 @@
 					<button
 						type="submit"
 						disabled={pending || (choices.length === 0 && url.trim().length === 0)}
-						class="h-8 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-50"
+						class={OUTLINE_BUTTON_CLASS}
 					>
 						{pending ? 'Adding…' : 'Add feed'}
 					</button>
