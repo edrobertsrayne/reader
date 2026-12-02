@@ -21,13 +21,28 @@ export type FetchedPage = {
 	status: number;
 	contentType: string | null;
 	body: string;
+	etag: string | null;
+	lastModified: string | null;
 };
 
-type FetchPageOptions = {
+export type FetchedBytes = {
+	finalUrl: URL;
+	status: number;
+	contentType: string | null;
+	bytes: Buffer;
+	etag: string | null;
+	lastModified: string | null;
+};
+
+type FetchOptions = {
 	timeoutMs?: number;
 	maxBytes?: number;
 	/** Stop reading the body after this many bytes instead of requiring the whole response. */
 	headLimit?: number;
+	/** Extra request headers, used by feed conditional GETs. */
+	headers?: Record<string, string>;
+	etag?: string | null;
+	lastModified?: string | null;
 };
 
 const V4_BLOCK: Array<[number, number]> = [
@@ -229,15 +244,56 @@ async function readCapped(
 	}
 }
 
-/**
- * Fetches a user-supplied URL through the only outbound path in the app. Refuses private,
- * loopback, link-local and unique-local addresses, re-checked on every redirect hop. Caps the
- * whole chain at 15 seconds and the body at 5 MB.
- */
-export async function fetchPage(
+async function readCappedBytes(response: Response, maxBytes: number): Promise<Buffer> {
+	const declared = Number(response.headers.get('content-length') ?? NaN);
+	if (Number.isFinite(declared) && declared > maxBytes) {
+		await response.body?.cancel();
+		throw new Error(`Response too large (${declared} bytes)`);
+	}
+	if (!response.body) return Buffer.alloc(0);
+
+	const reader = response.body.getReader();
+	const chunks: Buffer[] = [];
+	let total = 0;
+
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			total += value.byteLength;
+			if (total > maxBytes) {
+				await reader.cancel();
+				throw new Error(`Response too large (>${maxBytes} bytes)`);
+			}
+			chunks.push(Buffer.from(value));
+		}
+		return Buffer.concat(chunks);
+	} finally {
+		reader.releaseLock();
+	}
+}
+
+function translateFetchError(error: unknown): never {
+	if (
+		error instanceof UrlBlockedError ||
+		error instanceof FetchUnreachableError ||
+		error instanceof FetchTimeoutError
+	) {
+		throw error;
+	}
+	if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+		throw timeoutError();
+	}
+	if (error instanceof TypeError) throw new FetchUnreachableError(error.message);
+	throw error;
+}
+
+/** Runs the redirect loop with the safety re-check on every hop; the caller reads the body. */
+async function requestValidated(
 	input: string,
-	options: FetchPageOptions = {}
-): Promise<FetchedPage> {
+	controller: AbortController,
+	options: FetchOptions
+): Promise<{ response: Response; finalUrl: URL }> {
 	let current: URL;
 	try {
 		current = new URL(input);
@@ -247,61 +303,92 @@ export async function fetchPage(
 
 	validateUrl(current);
 
+	const headers: Record<string, string> = {
+		'user-agent': USER_AGENT,
+		accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+		'accept-language': 'en',
+		...options.headers
+	};
+	if (options.etag) headers['if-none-match'] = options.etag;
+	if (options.lastModified) headers['if-modified-since'] = options.lastModified;
+
+	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+		await assertPublicHost(current.hostname, current);
+
+		const response = await fetch(current, {
+			redirect: 'manual',
+			credentials: 'omit',
+			signal: controller.signal,
+			headers
+		});
+
+		if ([301, 302, 303, 307, 308].includes(response.status)) {
+			const location = response.headers.get('location');
+			await response.body?.cancel();
+			if (!location) throw new FetchUnreachableError('Redirect without a location');
+			current = new URL(location, current);
+			validateUrl(current);
+			continue;
+		}
+
+		return { response, finalUrl: current };
+	}
+
+	throw new FetchUnreachableError('Too many redirects');
+}
+
+/**
+ * Fetches a user-supplied URL through the only outbound path in the app. Refuses private,
+ * loopback, link-local and unique-local addresses, re-checked on every redirect hop. Caps the
+ * whole chain at 15 seconds and the body at 5 MB.
+ */
+export async function fetchPage(input: string, options: FetchOptions = {}): Promise<FetchedPage> {
 	const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
 	const maxBytes = options.maxBytes ?? FETCH_MAX_BYTES;
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(timeoutError()), timeoutMs);
 
 	try {
-		for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-			await assertPublicHost(current.hostname, current);
+		const { response, finalUrl } = await requestValidated(input, controller, options);
+		const body = await readCapped(response, maxBytes, options.headLimit);
 
-			const response = await fetch(current, {
-				redirect: 'manual',
-				credentials: 'omit',
-				signal: controller.signal,
-				headers: {
-					'user-agent': USER_AGENT,
-					accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-					'accept-language': 'en'
-				}
-			});
-
-			if ([301, 302, 303, 307, 308].includes(response.status)) {
-				const location = response.headers.get('location');
-				await response.body?.cancel();
-				if (!location) throw new FetchUnreachableError('Redirect without a location');
-				current = new URL(location, current);
-				validateUrl(current);
-				continue;
-			}
-
-			const body = await readCapped(response, maxBytes, options.headLimit);
-
-			return {
-				finalUrl: current,
-				status: response.status,
-				contentType: response.headers.get('content-type'),
-				body
-			};
-		}
+		return {
+			finalUrl,
+			status: response.status,
+			contentType: response.headers.get('content-type'),
+			body,
+			etag: response.headers.get('etag'),
+			lastModified: response.headers.get('last-modified')
+		};
 	} catch (error) {
-		if (
-			error instanceof UrlBlockedError ||
-			error instanceof FetchUnreachableError ||
-			error instanceof FetchTimeoutError
-		) {
-			throw error;
-		}
-		if (error instanceof Error && error.name === 'AbortError') throw timeoutError();
-		if (error instanceof Error && error.name === 'TimeoutError') throw timeoutError();
-		if (error instanceof TypeError) {
-			throw new FetchUnreachableError(error.message);
-		}
-		throw error;
+		translateFetchError(error);
 	} finally {
 		clearTimeout(timeout);
 	}
+}
 
-	throw new FetchUnreachableError('Too many redirects');
+/** The binary sibling of `fetchPage`, used for favicons. Shares every address and size check. */
+export async function fetchBytes(input: string, options: FetchOptions = {}): Promise<FetchedBytes> {
+	const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
+	const maxBytes = options.maxBytes ?? FETCH_MAX_BYTES;
+	const controller = new AbortController();
+	const timeout = setTimeout(() => controller.abort(timeoutError()), timeoutMs);
+
+	try {
+		const { response, finalUrl } = await requestValidated(input, controller, options);
+		const bytes = await readCappedBytes(response, maxBytes);
+
+		return {
+			finalUrl,
+			status: response.status,
+			contentType: response.headers.get('content-type'),
+			bytes,
+			etag: response.headers.get('etag'),
+			lastModified: response.headers.get('last-modified')
+		};
+	} catch (error) {
+		translateFetchError(error);
+	} finally {
+		clearTimeout(timeout);
+	}
 }

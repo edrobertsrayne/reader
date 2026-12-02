@@ -11,12 +11,14 @@
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import { toggleTheme } from '#lib/theme.ts';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
+	import AddFeedDialog from '#lib/components/AddFeedDialog.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
 	let sidebarOpen = $state(untrack(() => data.settings.sidebarOpen));
 	let saveOpen = $state(false);
+	let addFeedOpen = $state(false);
 	let drawerOpen = $state(false);
 	let helpOpen = $state(false);
 
@@ -30,7 +32,14 @@
 		'/bookmarklet': 'Bookmarklet',
 		'/settings': 'Settings'
 	};
-	const title = $derived(titles[page.url.pathname] ?? 'reader');
+	const feedPath = $derived(
+		page.url.pathname.startsWith('/feeds/') ? page.url.pathname.slice('/feeds/'.length) : null
+	);
+	const title = $derived(
+		feedPath
+			? (data.feeds?.find((feed) => feed.id === feedPath)?.title ?? 'Feed')
+			: (titles[page.url.pathname] ?? 'reader')
+	);
 
 	async function saveSettings(patch: Record<string, unknown>) {
 		try {
@@ -53,6 +62,11 @@
 	function openSave() {
 		drawerOpen = false;
 		saveOpen = true;
+	}
+
+	function openAddFeed() {
+		drawerOpen = false;
+		addFeedOpen = true;
 	}
 
 	async function signOut() {
@@ -90,6 +104,7 @@
 </svelte:head>
 
 <SaveDialog bind:open={saveOpen} />
+<AddFeedDialog bind:open={addFeedOpen} />
 <GlobalShortcuts bind:helpOpen />
 
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
@@ -100,9 +115,11 @@
 	>
 		<SidebarContent
 			email={data.user.email}
+			feeds={data.feeds}
 			collapsed={!sidebarOpen}
 			onCollapse={toggleSidebar}
 			onSave={openSave}
+			onAddFeed={openAddFeed}
 			onSignOut={signOut}
 		/>
 	</aside>
@@ -116,9 +133,11 @@
 				<Dialog.Title class="sr-only">Navigation</Dialog.Title>
 				<SidebarContent
 					email={data.user.email}
+					feeds={data.feeds}
 					onCollapse={() => (drawerOpen = false)}
 					onNavigate={() => (drawerOpen = false)}
 					onSave={openSave}
+					onAddFeed={openAddFeed}
 					onSignOut={signOut}
 				/>
 			</Dialog.Content>

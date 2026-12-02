@@ -1,4 +1,12 @@
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+	blob,
+	index,
+	integer,
+	real,
+	sqliteTable,
+	text,
+	uniqueIndex
+} from 'drizzle-orm/sqlite-core';
 import { user } from './auth.schema';
 
 export * from './auth.schema';
@@ -39,6 +47,37 @@ export type ItemState = 'inbox' | 'snoozed' | 'done';
 export type ExtractStatus = 'pending' | 'ok' | 'failed';
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed';
 
+/** One subscription. `url` is the feed itself; `siteUrl` is the page it belongs to. */
+export const feed = sqliteTable(
+	'feed',
+	{
+		id: text('id').primaryKey(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		url: text('url').notNull(),
+		siteUrl: text('site_url'),
+		title: text('title').notNull().default(''),
+		customTitle: text('custom_title'),
+		/** 32px PNG, fetched once when subscribing. Null falls back to an initial badge. */
+		faviconPng: blob('favicon_png', { mode: 'buffer' }),
+		/** Days of untouched inbox life; null turns auto-done off for this feed. */
+		autoDoneDays: integer('auto_done_days').default(30),
+		etag: text('etag'),
+		lastModified: text('last_modified'),
+		lastPolledAt: integer('last_polled_at', { mode: 'timestamp_ms' }),
+		nextPollAt: integer('next_poll_at', { mode: 'timestamp_ms' }),
+		errorCount: integer('error_count').notNull().default(0),
+		lastError: text('last_error'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [
+		uniqueIndex('feed_user_url_idx').on(table.userId, table.url),
+		index('feed_due_idx').on(table.nextPollAt)
+	]
+);
+
 export const item = sqliteTable(
 	'item',
 	{
@@ -50,12 +89,16 @@ export const item = sqliteTable(
 		url: text('url').notNull(),
 		/** Normalized form used for duplicate detection. */
 		normalizedUrl: text('normalized_url').notNull(),
-		/** Feeds arrive in step 4; kept as a plain column so the item model never reshapes. */
+		/** Plain column, not a foreign key: kept items outlive their feed. */
 		feedId: text('feed_id'),
 		guid: text('guid'),
 		title: text('title').notNull().default(''),
 		author: text('author'),
 		siteName: text('site_name'),
+		/** Denormalized feed title, so items keep their source after unsubscribe. */
+		sourceName: text('source_name'),
+		/** Denormalized 32px feed favicon, so kept items still render their source. */
+		sourceFaviconPng: blob('source_favicon_png', { mode: 'buffer' }),
 		excerpt: text('excerpt'),
 		leadImageUrl: text('lead_image_url'),
 		wordCount: integer('word_count'),
@@ -81,6 +124,8 @@ export const item = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('item_user_normalized_idx').on(table.userId, table.normalizedUrl),
+		uniqueIndex('item_feed_guid_idx').on(table.feedId, table.guid),
+		index('item_feed_idx').on(table.feedId, table.enteredInboxAt),
 		index('item_inbox_idx').on(table.userId, table.state, table.enteredInboxAt),
 		index('item_done_idx').on(table.userId, table.state, table.doneAt),
 		index('item_snooze_idx').on(table.state, table.snoozeUntil)
@@ -100,7 +145,8 @@ export const undo = sqliteTable('undo', {
 });
 
 /** The item fields triage changes; times are epoch milliseconds so JSON round-trips cleanly. */
-export type UndoRow = {
+export type UndoTriageRow = {
+	kind: 'item';
 	id: string;
 	state: ItemState;
 	snoozeUntil: number | null;
@@ -109,6 +155,67 @@ export type UndoRow = {
 	enteredInboxAt: number;
 	pinned: boolean;
 };
+
+/** A feed row plus the kept items that must point at it again after an unsubscribe undo. */
+export type UndoFeedRow = {
+	kind: 'feed';
+	feed: {
+		id: string;
+		userId: string;
+		url: string;
+		siteUrl: string | null;
+		title: string;
+		customTitle: string | null;
+		faviconPng: string | null;
+		autoDoneDays: number | null;
+		etag: string | null;
+		lastModified: string | null;
+		lastPolledAt: number | null;
+		nextPollAt: number | null;
+		errorCount: number;
+		lastError: string | null;
+		createdAt: number;
+		updatedAt: number;
+	};
+	keptItemIds: string[];
+};
+
+/** A fully serialized item so unsubscribe can restore the rows it deleted. */
+export type UndoDeletedItemRow = {
+	kind: 'deleted-item';
+	item: {
+		id: string;
+		userId: string;
+		url: string;
+		normalizedUrl: string;
+		feedId: string | null;
+		guid: string | null;
+		title: string;
+		author: string | null;
+		siteName: string | null;
+		sourceName: string | null;
+		sourceFaviconPng: string | null;
+		excerpt: string | null;
+		leadImageUrl: string | null;
+		wordCount: number | null;
+		publishedAt: number | null;
+		savedAt: number | null;
+		enteredInboxAt: number;
+		state: ItemState;
+		snoozeUntil: number | null;
+		doneReason: string | null;
+		doneAt: number | null;
+		pinned: boolean;
+		readAt: number | null;
+		progress: number;
+		extractStatus: ExtractStatus;
+		extractError: string | null;
+		createdAt: number;
+		updatedAt: number;
+	};
+};
+
+export type UndoRow = UndoTriageRow | UndoFeedRow | UndoDeletedItemRow;
 
 export const itemContent = sqliteTable('item_content', {
 	itemId: text('item_id')
@@ -139,6 +246,8 @@ export const job = sqliteTable(
 	(table) => [index('job_due_idx').on(table.status, table.runAt)]
 );
 
+export type Feed = typeof feed.$inferSelect;
+export type NewFeed = typeof feed.$inferInsert;
 export type Item = typeof item.$inferSelect;
 export type NewItem = typeof item.$inferInsert;
 export type ItemContent = typeof itemContent.$inferSelect;

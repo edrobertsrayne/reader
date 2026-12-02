@@ -498,7 +498,7 @@
 			{:else}
 				<article class="reader-prose" style={readingStyle(typography)}>
 					<header class="reader-head">
-						<p class="reader-kicker">{item.siteName || hostname(item.url)}</p>
+						<p class="reader-kicker">{item.sourceName || item.siteName || hostname(item.url)}</p>
 						<h1>{item.title}</h1>
 						<p class="reader-byline">
 							{#if item.author}By {item.author} ·
@@ -681,7 +681,9 @@
 				{:else}
 					<dl class="grid grid-cols-[76px_1fr] gap-x-2 gap-y-2.5 px-0.5 text-[12.5px]">
 						<dt class="text-faint">Source</dt>
-						<dd class="break-words text-text">{item.siteName || hostname(item.url)}</dd>
+						<dd class="break-words text-text">
+							{item.sourceName || item.siteName || hostname(item.url)}
+						</dd>
 						<dt class="text-faint">Author</dt>
 						<dd class="break-words text-text">{item.author || '—'}</dd>
 						<dt class="text-faint">Published</dt>

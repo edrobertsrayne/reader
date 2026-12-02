@@ -15,6 +15,7 @@ export type DoneReason = 'manual' | 'auto';
 
 function snapshot(row: typeof item.$inferSelect): UndoRow {
 	return {
+		kind: 'item',
 		id: row.id,
 		state: row.state,
 		snoozeUntil: row.snoozeUntil?.getTime() ?? null,

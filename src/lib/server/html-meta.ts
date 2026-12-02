@@ -47,3 +47,79 @@ export function findCanonicalLink(html: string, baseUrl: string): string | null 
 
 	return null;
 }
+
+const FEED_LINK_TYPES = new Set([
+	'application/rss+xml',
+	'application/atom+xml',
+	'application/rdf+xml',
+	'application/feed+json',
+	'application/json',
+	'text/xml',
+	'application/xml'
+]);
+
+function resolvedHttpUrl(href: string, baseUrl: string): string | null {
+	try {
+		const url = new URL(href, baseUrl);
+		if (url.protocol === 'http:' || url.protocol === 'https:') return url.href;
+	} catch {
+		// A broken href is ignored; the next candidate may still work.
+	}
+	return null;
+}
+
+/** Reads `<link rel="alternate">` feed advertisements from an HTML document. */
+export function findFeedLinks(
+	html: string,
+	baseUrl: string
+): Array<{ url: string; title: string | null }> {
+	const found: Array<{ url: string; title: string | null }> = [];
+	const seen = new Set<string>();
+
+	for (const match of html.matchAll(/<link\b[^>]*>/gi)) {
+		const attrs = attributes(match[0]);
+		const rel = attrs.get('rel')?.toLowerCase().split(/\s+/) ?? [];
+		if (!rel.includes('alternate')) continue;
+
+		const type = (attrs.get('type') ?? '').split(';')[0].trim().toLowerCase();
+		if (!FEED_LINK_TYPES.has(type)) continue;
+
+		const href = attrs.get('href');
+		if (!href) continue;
+		const url = resolvedHttpUrl(href, baseUrl);
+		if (!url || seen.has(url)) continue;
+
+		seen.add(url);
+		found.push({ url, title: attrs.get('title')?.trim() || null });
+	}
+
+	return found;
+}
+
+/** Reads the best declared icon link (favicon or Apple touch icon) from an HTML document. */
+export function findIconLink(html: string, baseUrl: string): string | null {
+	let fallback: string | null = null;
+
+	for (const match of html.matchAll(/<link\b[^>]*>/gi)) {
+		const attrs = attributes(match[0]);
+		const rel = attrs.get('rel')?.toLowerCase().split(/\s+/) ?? [];
+		const href = attrs.get('href');
+		if (!href) continue;
+
+		let resolved: string | null = null;
+		try {
+			const url = new URL(href, baseUrl);
+			if (url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'data:') {
+				resolved = url.href;
+			}
+		} catch {
+			continue;
+		}
+		if (!resolved) continue;
+
+		if (rel.includes('icon')) return resolved;
+		if (!fallback && rel.includes('apple-touch-icon')) fallback = resolved;
+	}
+
+	return fallback;
+}

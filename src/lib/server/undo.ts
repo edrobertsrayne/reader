@@ -1,10 +1,19 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
-import { item, undo, type UndoRow } from './db/schema.ts';
+import { feed, item, undo, type UndoRow } from './db/schema.ts';
 
 /** How long an undo token stays valid. One level, replaced by every new action. */
 export const UNDO_WINDOW_MS = 8_000;
+
+export type UndoOutcome = {
+	/** How many rows were restored. */
+	restored: number;
+	/** Deleted feed items that came back without their content and need re-extraction. */
+	reextract: string[];
+	/** Restored feeds; the caller schedules their next poll. */
+	feedIds: string[];
+};
 
 export function recordUndo(userId: string, rows: UndoRow[]): string {
 	const at = now();
@@ -32,25 +41,116 @@ export function recordUndo(userId: string, rows: UndoRow[]): string {
 	return token;
 }
 
+function dateOrNull(value: number | null): Date | null {
+	return value === null ? null : new Date(value);
+}
+
 /**
  * Restores the most recent snapshot when the token is the latest and still fresh. Without a token
- * (the `z` shortcut after a reload) the latest snapshot is used. Returns how many rows changed.
+ * (the `z` shortcut after a reload) the latest snapshot is used.
  */
-export function undoLast(userId: string, token?: string): number {
+export function undoLast(userId: string, token?: string): UndoOutcome {
 	return db.transaction((tx) => {
 		const saved = tx.select().from(undo).where(eq(undo.userId, userId)).get();
-		if (!saved) return 0;
+		const outcome: UndoOutcome = { restored: 0, reextract: [], feedIds: [] };
+		if (!saved) return outcome;
 
 		const expired = saved.expiresAt.getTime() <= now().getTime();
 		const stale = token !== undefined && token !== saved.token;
 		if (expired || stale) {
 			if (expired) tx.delete(undo).where(eq(undo.userId, userId)).run();
-			return 0;
+			return outcome;
 		}
 
 		const at = now();
-		let restored = 0;
 		for (const row of saved.rows) {
+			if (row.kind === 'feed') {
+				const snapshot = row.feed;
+				const inserted = tx
+					.insert(feed)
+					.values({
+						id: snapshot.id,
+						userId,
+						url: snapshot.url,
+						siteUrl: snapshot.siteUrl,
+						title: snapshot.title,
+						customTitle: snapshot.customTitle,
+						faviconPng:
+							snapshot.faviconPng === null ? null : Buffer.from(snapshot.faviconPng, 'base64'),
+						autoDoneDays: snapshot.autoDoneDays,
+						etag: snapshot.etag,
+						lastModified: snapshot.lastModified,
+						lastPolledAt: dateOrNull(snapshot.lastPolledAt),
+						nextPollAt: dateOrNull(snapshot.nextPollAt),
+						errorCount: snapshot.errorCount,
+						lastError: snapshot.lastError,
+						createdAt: new Date(snapshot.createdAt),
+						updatedAt: new Date(snapshot.updatedAt)
+					})
+					.onConflictDoNothing()
+					.run();
+				outcome.restored += inserted.changes;
+				outcome.feedIds.push(snapshot.id);
+
+				if (row.keptItemIds.length > 0) {
+					const reattached = tx
+						.update(item)
+						.set({ feedId: snapshot.id, updatedAt: at })
+						.where(and(eq(item.userId, userId), inArray(item.id, row.keptItemIds)))
+						.run();
+					outcome.restored += reattached.changes;
+				}
+				continue;
+			}
+
+			if (row.kind === 'deleted-item') {
+				const snapshot = row.item;
+				const inserted = tx
+					.insert(item)
+					.values({
+						id: snapshot.id,
+						userId,
+						url: snapshot.url,
+						normalizedUrl: snapshot.normalizedUrl,
+						feedId: snapshot.feedId,
+						guid: snapshot.guid,
+						title: snapshot.title,
+						author: snapshot.author,
+						siteName: snapshot.siteName,
+						sourceName: snapshot.sourceName,
+						sourceFaviconPng:
+							snapshot.sourceFaviconPng === null
+								? null
+								: Buffer.from(snapshot.sourceFaviconPng, 'base64'),
+						excerpt: snapshot.excerpt,
+						leadImageUrl: snapshot.leadImageUrl,
+						wordCount: snapshot.wordCount,
+						publishedAt: dateOrNull(snapshot.publishedAt),
+						savedAt: dateOrNull(snapshot.savedAt),
+						enteredInboxAt: new Date(snapshot.enteredInboxAt),
+						state: snapshot.state,
+						snoozeUntil: dateOrNull(snapshot.snoozeUntil),
+						doneReason: snapshot.doneReason,
+						doneAt: dateOrNull(snapshot.doneAt),
+						pinned: snapshot.pinned,
+						readAt: dateOrNull(snapshot.readAt),
+						progress: snapshot.progress,
+						// The content row was deleted with the item; re-extract after restore.
+						extractStatus: 'pending',
+						extractError: null,
+						createdAt: new Date(snapshot.createdAt),
+						updatedAt: at
+					})
+					.onConflictDoNothing()
+					.run();
+				if (inserted.changes > 0) {
+					outcome.restored += 1;
+					outcome.reextract.push(snapshot.id);
+				}
+				continue;
+			}
+
+			// Legacy snapshots (from before feeds) have no discriminant.
 			const changed = tx
 				.update(item)
 				.set({
@@ -64,10 +164,10 @@ export function undoLast(userId: string, token?: string): number {
 				})
 				.where(and(eq(item.id, row.id), eq(item.userId, userId)))
 				.run();
-			restored += changed.changes;
+			outcome.restored += changed.changes;
 		}
 
 		tx.delete(undo).where(eq(undo.userId, userId)).run();
-		return restored;
+		return outcome;
 	});
 }

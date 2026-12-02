@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Item } from '#lib/server/db/schema.ts';
-	import { hostname, initial, readingTime, relativeTime } from '#lib/format.ts';
+	import { hostname, readingTime, relativeTime } from '#lib/format.ts';
+	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
 	import SnoozeMenu from './SnoozeMenu.svelte';
 
@@ -40,7 +41,7 @@
 		showState = false
 	}: Props = $props();
 
-	const source = $derived(item.siteName || hostname(item.url));
+	const source = $derived(item.sourceName || item.siteName || hostname(item.url));
 	const progress = $derived(Math.min(1, Math.max(0, item.progress)));
 	const actionClass =
 		'grid size-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text focus:outline-none';
@@ -86,14 +87,16 @@
 
 		<div class="min-w-0 flex-1">
 			<div class="flex items-center gap-2 text-[12px] text-muted">
-				<span
-					class="grid size-4 shrink-0 place-items-center rounded bg-accent text-[9px] font-bold text-bg"
-					aria-hidden="true"
-				>
-					{initial(source)}
-				</span>
+				<FeedIcon
+					name={source}
+					faviconUrl={item.sourceName ? `/api/items/${item.id}/favicon` : null}
+					size={16}
+				/>
 				<span class="truncate font-medium text-body">{source}</span>
 				<span class="shrink-0">· {relativeTime(item.enteredInboxAt)}</span>
+				{#if item.state === 'done' && item.doneReason === 'auto'}
+					<span class="shrink-0 text-faint" data-testid="auto-done">auto-done</span>
+				{/if}
 				{#if showState}
 					<span
 						class="shrink-0 rounded border border-border px-1 py-px text-[10px] font-medium tracking-wide text-muted uppercase"
