@@ -9,7 +9,7 @@
 		OUTLINE_BUTTON_CLASS
 	} from '#lib/ui.ts';
 	import { invalidateAll } from '$app/navigation';
-	import { deserialize } from '$app/forms';
+	import { saveUrl } from '#lib/save-client.ts';
 
 	type Props = {
 		open?: boolean;
@@ -33,33 +33,17 @@
 		error = null;
 		pending = true;
 
-		try {
-			const body = new FormData();
-			body.set('url', url);
-			const response = await fetch('/?/save', { method: 'POST', body });
-			const result = deserialize<Record<string, unknown>, { message?: string }>(
-				await response.text()
-			);
-
-			if (result.type === 'failure') {
-				error = result.data?.message || 'Could not save that URL.';
-				pending = false;
-				return;
-			}
-			if (result.type !== 'success') {
-				error = 'Could not save that URL.';
-				pending = false;
-				return;
-			}
-
-			open = false;
-			reset();
-			await invalidateAll();
-			onSaved?.();
-		} catch {
-			error = 'Could not save that URL.';
+		const result = await saveUrl(url);
+		if (!result.ok) {
+			error = result.message;
 			pending = false;
+			return;
 		}
+
+		open = false;
+		reset();
+		await invalidateAll();
+		onSaved?.();
 	}
 </script>
 
