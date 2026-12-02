@@ -8,7 +8,7 @@ import {
 	submitSave,
 	waitForHydration
 } from './helpers.ts';
-import { FIXTURE_ORIGIN, PRIVATE_ORIGIN } from './ports.ts';
+import { APP_ORIGIN, FIXTURE_ORIGIN, PRIVATE_ORIGIN } from './ports.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -243,18 +243,50 @@ test('j and k move the selection; o and Enter open it; u returns to it', async (
 
 test('opening marks an item read and shift+u marks it unread', async ({ page }) => {
 	await ensureExtracted(page, '/second', 'A Second Piece');
-	await openTitle(page, 'A Second Piece');
 
+	const row = () => rowFor(page, 'A Second Piece');
+	const titleWeight = () =>
+		row()
+			.locator('span.text-md')
+			.evaluate((el) => getComputedStyle(el).fontWeight);
+
+	// Other tests in this file may already have opened the article, so start from a known state.
+	const id = await row().getAttribute('data-item-id');
+	expect(id).toBeTruthy();
+	const reset = await page.request.post(`/api/items/${id}`, { data: { action: 'unread' } });
+	expect(reset.ok()).toBe(true);
+	await page.reload();
+	await expect(row()).toHaveAttribute('data-read', 'false');
+	await expect.poll(titleWeight).toBe('600');
+
+	await openTitle(page, 'A Second Piece');
 	await page.getByRole('tab', { name: 'Info' }).click();
 	await expect(page.getByText('Read', { exact: true })).toBeVisible();
 
+	// Opening in the reader marks it read, so the inbox row comes back normal weight.
+	await page.getByRole('button', { name: 'Inbox' }).click();
+	await expect(row()).toHaveAttribute('data-read', 'true');
+	await expect.poll(titleWeight).toBe('400');
+
+	// Shift+U in the reader marks it unread again, so the title goes back to semibold.
+	await openTitle(page, 'A Second Piece');
+	const saved = page.waitForResponse(
+		(response) =>
+			response.url() === `${APP_ORIGIN}/api/items/${id}` &&
+			response.request().method() === 'POST' &&
+			(response.request().postDataJSON() as { action?: string } | null)?.action === 'unread'
+	);
 	await page.keyboard.press('Shift+u');
+	await saved;
+	await page.getByRole('tab', { name: 'Info' }).click();
 	await expect(page.getByText('Unread', { exact: true })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Inbox' }).click();
-	await openTitle(page, 'A Second Piece');
-	await page.getByRole('tab', { name: 'Info' }).click();
-	await expect(page.getByText('Read', { exact: true })).toBeVisible();
+	await expect(row()).toHaveAttribute('data-read', 'false');
+	await expect.poll(titleWeight).toBe('600');
+
+	// Put it back to read so the serial suite leaves the fixture as it found it.
+	await page.request.post(`/api/items/${id}`, { data: { action: 'read' } });
 });
 
 test('v opens the original page in a new tab', async ({ page }) => {
