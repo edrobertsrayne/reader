@@ -6,7 +6,7 @@ Guidance for agents working in this repo. Read `README.md` first for the product
 
 - `npm run dev`: dev server.
 - `npm run check`: type check. Must show 0 errors.
-- `npm run lint`: Prettier check (currently fails on `.agents/` skill files, not on app code).
+- `npm run lint`: Prettier check and ESLint.
 - `npm run test:unit`: Vitest. `npm run test:e2e`: Playwright.
 - `npm run auth:schema`: regenerates `src/lib/server/db/auth.schema.ts`. Do not hand-edit it. It is excluded from Prettier.
 - `npm run prototype` exists only on branch `prototype/ui-exploration`. Run prototypes there, not on main.
@@ -35,17 +35,3 @@ Guidance for agents working in this repo. Read `README.md` first for the product
 
 - Commit with the eval `commit` namespace when others may be editing the worktree. Do not `git add -A` or `git commit -a`.
 - Keep prototypes off main.
-
-## Agent skills
-
-### Issue tracker
-
-GitHub Issues on `edrobertsrayne/reader`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.

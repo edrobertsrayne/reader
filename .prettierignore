@@ -9,4 +9,3 @@ bun.lockb
 /static/
 /drizzle/
 src/lib/server/db/auth.schema.ts
-.agents
