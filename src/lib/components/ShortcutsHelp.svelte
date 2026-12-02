@@ -41,6 +41,7 @@
 				['shift+u', 'Mark unread'],
 				['v', 'Open original'],
 				['a', 'Save an article'],
+				['ctrl+k / cmd+k', 'Command palette'],
 				['/', 'Search everything'],
 				['[', 'Collapse sidebar'],
 				[']', 'Toggle info rail'],

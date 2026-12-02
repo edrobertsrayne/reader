@@ -10,7 +10,8 @@
 	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
-	import { toggleTheme } from '#lib/theme.ts';
+	import { toggleTheme as toggleThemeClass } from '#lib/theme.ts';
+	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
 	import AddFeedDialog from '#lib/components/AddFeedDialog.svelte';
 	import type { LayoutProps } from './$types';
@@ -22,6 +23,7 @@
 	let addFeedOpen = $state(false);
 	let drawerOpen = $state(false);
 	let helpOpen = $state(false);
+	let paletteOpen = $state(false);
 
 	const titles: Record<string, string> = {
 		'/': 'Inbox',
@@ -55,6 +57,15 @@
 		}
 	}
 
+	function toggleTheme() {
+		void saveSettings({ theme: toggleThemeClass() });
+	}
+
+	function toggleNavigation() {
+		if (window.matchMedia('(max-width: 767px)').matches) drawerOpen = !drawerOpen;
+		else toggleSidebar();
+	}
+
 	function toggleSidebar() {
 		sidebarOpen = !sidebarOpen;
 		void saveSettings({ sidebarOpen });
@@ -83,13 +94,8 @@
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		if (timezone && !data.settings.timezone) void saveSettings({ timezone });
 
-		const unregisterTheme = registerShortcut('t', () => {
-			void saveSettings({ theme: toggleTheme() });
-		});
-		const unregisterSidebar = registerShortcut('[', () => {
-			if (window.matchMedia('(max-width: 767px)').matches) drawerOpen = !drawerOpen;
-			else toggleSidebar();
-		});
+		const unregisterTheme = registerShortcut('t', toggleTheme);
+		const unregisterSidebar = registerShortcut('[', toggleNavigation);
 		const unregisterSave = registerShortcut('a', openSave);
 
 		return () => {
@@ -107,6 +113,16 @@
 <SaveDialog bind:open={saveOpen} />
 <AddFeedDialog bind:open={addFeedOpen} />
 <GlobalShortcuts bind:helpOpen />
+<CommandPalette
+	bind:open={paletteOpen}
+	feeds={data.feeds}
+	onSave={openSave}
+	onAddFeed={openAddFeed}
+	onHelp={() => (helpOpen = true)}
+	onToggleTheme={toggleTheme}
+	onToggleSidebar={toggleNavigation}
+	onSignOut={signOut}
+/>
 
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
 	<aside
@@ -157,6 +173,15 @@
 			</button>
 			<h1 class="text-md font-semibold tracking-tight">{title}</h1>
 			<span class="flex-1"></span>
+			<button
+				type="button"
+				class={ICON_BUTTON_CLASS}
+				aria-label="Command palette"
+				title="Command palette (Ctrl+K)"
+				onclick={() => (paletteOpen = true)}
+			>
+				<Icon name="search" size={16} />
+			</button>
 			<button
 				type="button"
 				class={ICON_BUTTON_CLASS}
