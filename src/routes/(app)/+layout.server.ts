@@ -13,6 +13,7 @@ export const load: LayoutServerLoad = () => {
 		feeds: listFeeds(user.id).map((row) => ({
 			id: row.id,
 			title: displayTitle(row),
+			kind: row.kind,
 			errorCount: row.errorCount,
 			lastError: row.lastError,
 			faviconUrl: row.faviconPng ? `/api/feeds/${row.id}/favicon` : null

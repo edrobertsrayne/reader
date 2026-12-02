@@ -6,6 +6,7 @@ import { db } from '../db/index.ts';
 import {
 	feed,
 	feedSeen,
+	inboundBlock,
 	item,
 	itemContent,
 	type Feed,
@@ -44,6 +45,7 @@ import {
 	shouldAutoDone
 } from './policy.ts';
 import { prepareSummary } from './summary.ts';
+import { senderKeyOfFeedUrl } from '../email/sender.ts';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -374,6 +376,8 @@ export async function pollFeedOnce(
 ): Promise<{ nextPollAt: Date; newItems: number }> {
 	const current = getFeedById(feedId);
 	if (!current) return { nextPollAt: now(), newItems: 0 };
+	// Email feeds are filled by inbound mail and have no URL to poll.
+	if (current.kind === 'email') return { nextPollAt: now(), newItems: 0 };
 
 	const at = now();
 	if (current.nextPollAt && current.nextPollAt.getTime() > at.getTime()) {
@@ -508,6 +512,7 @@ function serializeFeedSnapshot(row: Feed): UndoFeedRow {
 		feed: {
 			id: row.id,
 			userId: row.userId,
+			kind: row.kind,
 			url: row.url,
 			siteUrl: row.siteUrl,
 			title: row.title,
@@ -523,7 +528,8 @@ function serializeFeedSnapshot(row: Feed): UndoFeedRow {
 			createdAt: row.createdAt.getTime(),
 			updatedAt: row.updatedAt.getTime()
 		},
-		keptItemIds: []
+		keptItemIds: [],
+		blockedSenderKey: null
 	};
 }
 
@@ -650,11 +656,24 @@ export function unsubscribeFeed(
 			.where(and(eq(feed.id, feedId), eq(feed.userId, userId)))
 			.run();
 
-		return { untouched, contents, kept: kept.map((row) => row.id) };
+		// Unsubscribing from a newsletter must also stop its mail; undo removes the block again.
+		let blockedSenderKey: string | null = null;
+		if (current.kind === 'email') {
+			const senderKey = senderKeyOfFeedUrl(current.url);
+			const inserted = tx
+				.insert(inboundBlock)
+				.values({ userId, senderKey, createdAt: at })
+				.onConflictDoNothing()
+				.run();
+			if (inserted.changes > 0) blockedSenderKey = senderKey;
+		}
+
+		return { untouched, contents, kept: kept.map((row) => row.id), blockedSenderKey };
 	});
 
 	const feedSnapshot = serializeFeedSnapshot(current);
 	feedSnapshot.keptItemIds = result.kept;
+	feedSnapshot.blockedSenderKey = result.blockedSenderKey;
 	const rows: UndoRow[] = [
 		feedSnapshot,
 		...result.untouched.map((row) => serializeDeletedItem(row, result.contents.get(row.id) ?? null))
@@ -696,7 +715,7 @@ export function expireFeedItems(): number {
 
 /** Queues a poll for every feed that has no job waiting, used once at server boot. */
 export function ensureFeedJobs(): void {
-	for (const row of db.select().from(feed).all()) {
+	for (const row of db.select().from(feed).where(eq(feed.kind, 'rss')).all()) {
 		const at = now();
 		const runAt = row.nextPollAt && row.nextPollAt.getTime() > at.getTime() ? row.nextPollAt : at;
 		schedulePoll(row.id, runAt);

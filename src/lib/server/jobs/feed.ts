@@ -2,6 +2,7 @@ import { now } from '../clock.ts';
 import { ensureExpiryScheduled, schedulePoll } from './schedule.ts';
 import { registerJob } from './runner.ts';
 import { expireFeedItems, getFeedById, pollFeedOnce } from '../feeds/store.ts';
+import { expireInboundRaw } from '../email/ingest.ts';
 
 const EXPIRY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -30,6 +31,7 @@ export function registerFeedJobs(): void {
 		run() {
 			try {
 				expireFeedItems();
+				expireInboundRaw();
 			} finally {
 				// Keep the daily pass scheduled even when this run failed and will be retried.
 				ensureExpiryScheduled(new Date(now().getTime() + EXPIRY_INTERVAL_MS));
