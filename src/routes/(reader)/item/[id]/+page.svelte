@@ -526,6 +526,19 @@
 
 					<p class="reader-fin" aria-hidden="true">❦</p>
 				</article>
+
+				<div class="mx-auto flex w-full justify-center px-6 pt-6 pb-24">
+					<button
+						type="button"
+						class="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-bg px-4 text-[13px] font-medium text-text hover:border-muted focus:outline-none"
+						data-testid="reader-done-bottom"
+						onclick={() => void markDoneAndNext()}
+					>
+						<Icon name="check" size={15} />
+						Mark done
+						<kbd>e</kbd>
+					</button>
+				</div>
 			{/if}
 		</div>
 	</main>
