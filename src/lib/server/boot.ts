@@ -1,8 +1,9 @@
 import { building } from '$app/env';
 import { registerExtractJob } from './jobs/extract.ts';
 import { registerFeedJobs } from './jobs/feed.ts';
+import { registerOpmlJob } from './jobs/opml.ts';
 import { ensureFeedJobs } from './feeds/store.ts';
-import { startJobRunner } from './jobs/runner.ts';
+import { startJobRunner, resetRunningJobs } from './jobs/runner.ts';
 import { ensureWakeScheduled, registerWakeJob } from './jobs/wake.ts';
 import { tryHarderAvailable } from './playwright.ts';
 
@@ -10,9 +11,11 @@ import { tryHarderAvailable } from './playwright.ts';
 // starts while `vite build` analyses server modules.
 registerExtractJob();
 registerFeedJobs();
+registerOpmlJob();
 registerWakeJob();
 
 if (!building) {
+	resetRunningJobs();
 	ensureWakeScheduled();
 	ensureFeedJobs();
 	// Warm the optional headless-browser probe so "Try harder" is either shown or hidden from the

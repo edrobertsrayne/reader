@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Item } from '#lib/server/db/schema.ts';
@@ -77,11 +77,20 @@
 		return () => clearInterval(timer);
 	});
 
+	function updateSelectionUrl(id: string | null) {
+		const url = new URL(page.url.href);
+		if (id) url.searchParams.set('sel', id);
+		else url.searchParams.delete('sel');
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- same-route selection update
+		void replaceState(url, page.state);
+	}
+
 	function select(index: number) {
 		const row = rows[index];
 		if (!row) return;
 
 		selectedId = row.id;
+		updateSelectionUrl(row.id);
 		void tick().then(() => {
 			document.querySelector(`[data-item-id="${row.id}"]`)?.scrollIntoView({ block: 'nearest' });
 		});
@@ -89,6 +98,7 @@
 
 	function openItem(id: string) {
 		selectedId = id;
+		updateSelectionUrl(id);
 		void goto(resolve('/(reader)/item/[id]', { id }));
 	}
 
@@ -101,11 +111,13 @@
 		if (bulk.has(id)) bulk.delete(id);
 		else bulk.add(id);
 		selectedId = id;
+		updateSelectionUrl(id);
 	}
 
 	function startBulk(id: string) {
 		bulk.add(id);
 		selectedId = id;
+		updateSelectionUrl(id);
 	}
 
 	function clearBulk() {
@@ -162,6 +174,7 @@
 		if (selectedId && !rows.some((row) => row.id === selectedId)) {
 			const next = rows[Math.min(Math.max(indexBefore, 0), rows.length - 1)];
 			selectedId = next?.id ?? null;
+			updateSelectionUrl(selectedId);
 		}
 
 		clearBulk();
@@ -252,6 +265,19 @@
 			{ rootMargin: '600px 0px' }
 		);
 		if (sentinel) observer.observe(sentinel);
+
+		// A history return can mount this component before SvelteKit refreshes `page.url`; read the
+		// real URL once the DOM exists so the selected row is restored.
+		const fromUrl = new URL(window.location.href).searchParams.get('sel');
+		if (fromUrl && rows.some((row) => row.id === fromUrl)) selectedId = fromUrl;
+
+		// A selection restored from ?sel= may be below the fold; bring it into view without moving
+		// the page when it is already visible.
+		if (selectedId) {
+			document
+				.querySelector(`[data-item-id="${selectedId}"]`)
+				?.scrollIntoView({ block: 'nearest' });
+		}
 
 		const onFocus = () => void refresh();
 		const onVisibility = () => {

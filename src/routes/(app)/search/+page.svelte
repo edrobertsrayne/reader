@@ -28,6 +28,14 @@
 		const from = page.state.searchFrom;
 		const target =
 			from && from.startsWith('/') && !from.startsWith('//') ? from : resolve('/(app)');
+
+		// When search is still the last entry pushed, going back restores the previous view exactly
+		// (selection, scroll and query) without adding a duplicate history entry.
+		if (from && page.state.searchDepth === history.length) {
+			history.back();
+			return;
+		}
+
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `from` is a runtime view
 		void goto(target, { reset: false });
 	}

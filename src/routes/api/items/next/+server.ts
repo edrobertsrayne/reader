@@ -1,10 +1,11 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import { nextInboxItem } from '#lib/server/items.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = ({ locals, url }) => {
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const GET: RequestHandler = ({ url }) => {
+	const user = requireApiUser();
 
 	const after = url.searchParams.get('after') ?? '';
-	return json({ item: after ? nextInboxItem(locals.user.id, after) : null });
+	return json({ item: after ? nextInboxItem(user.id, after) : null });
 };

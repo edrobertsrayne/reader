@@ -5,6 +5,7 @@ import {
 	HIGHLIGHT_OPEN,
 	renderHighlighted
 } from '#lib/search.ts';
+import { hostname } from '#lib/format.ts';
 import { db } from './db/index.ts';
 import { item, type Item } from './db/schema.ts';
 
@@ -12,7 +13,7 @@ import { item, type Item } from './db/schema.ts';
 export const SEARCH_PAGE_SIZE = 50;
 
 /** Column weights: title beats author beats site beats body; the URL is the weakest signal. */
-const BM25_WEIGHTS = sql.raw('0, 10, 5, 3, 1, 0.4');
+const BM25_WEIGHTS = sql.raw('10, 5, 3, 1, 0.4');
 
 export type SearchHit = {
 	item: Item;
@@ -67,12 +68,12 @@ export function searchItems(userId: string, query: string, cursor?: string | nul
 		rows = db.all<SearchRow>(sql`
 			SELECT * FROM (
 				SELECT
-					item_fts.item_id AS id,
+					item.id AS id,
 					bm25(item_fts, ${BM25_WEIGHTS}) AS rank,
 					snippet(item_fts, -1, ${HIGHLIGHT_OPEN}, ${HIGHLIGHT_CLOSE}, '…', 32) AS snippet,
-					highlight(item_fts, 1, ${HIGHLIGHT_OPEN}, ${HIGHLIGHT_CLOSE}) AS title
+					highlight(item_fts, 0, ${HIGHLIGHT_OPEN}, ${HIGHLIGHT_CLOSE}) AS title
 				FROM item_fts
-				JOIN item ON item.id = item_fts.item_id
+				JOIN item ON item.rowid = item_fts.rowid
 				WHERE item_fts MATCH ${match} AND item.user_id = ${userId}
 			)
 			WHERE 1 ${cursorFilter}
@@ -98,10 +99,12 @@ export function searchItems(userId: string, query: string, cursor?: string | nul
 	for (const row of pageRows) {
 		const found = byId.get(row.id);
 		if (!found) continue;
+		// A URL-only hit has no title column to highlight; show where it came from instead.
+		const title = found.title.trim() ? row.title : hostname(found.url);
 		hits.push({
 			item: found,
 			snippetHtml: row.snippet && row.snippet !== row.title ? renderHighlighted(row.snippet) : null,
-			titleHtml: renderHighlighted(row.title)
+			titleHtml: renderHighlighted(title)
 		});
 	}
 

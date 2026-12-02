@@ -14,6 +14,8 @@ declare global {
 		interface PageState {
 			/** The view a search was opened from, so Esc can return there. */
 			searchFrom?: string;
+			/** History length after opening search; matches again when it was the last entry pushed. */
+			searchDepth?: number;
 		}
 		// interface Platform {}
 	}

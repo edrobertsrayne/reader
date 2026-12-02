@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import { normalizeUrl } from '#lib/url.ts';
 import { discoverFeeds } from '#lib/server/feeds/discover.ts';
 import { FeedError } from '#lib/server/feeds/errors.ts';
@@ -12,8 +13,8 @@ function errorResponse(error: unknown) {
 	throw error;
 }
 
-export const POST: RequestHandler = async ({ locals, request }) => {
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const POST: RequestHandler = async ({ request }) => {
+	const user = requireApiUser();
 
 	let body: unknown;
 	try {
@@ -29,7 +30,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 
 	try {
 		if (feedUrl) {
-			const result = await subscribeToFeed(locals.user.id, feedUrl, null);
+			const result = await subscribeToFeed(user.id, feedUrl, null);
 			if (result.status === 'duplicate') {
 				return json({ status: 'duplicate', title: displayTitle(result.feed), id: result.feed.id });
 			}
@@ -55,7 +56,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			hint = null;
 		}
 
-		const result = await subscribeToFeed(locals.user.id, choices[0].url, hint);
+		const result = await subscribeToFeed(user.id, choices[0].url, hint);
 		if (result.status === 'duplicate') {
 			return json({ status: 'duplicate', title: displayTitle(result.feed), id: result.feed.id });
 		}

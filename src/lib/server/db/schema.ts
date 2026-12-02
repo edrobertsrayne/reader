@@ -132,6 +132,28 @@ export const item = sqliteTable(
 	]
 );
 
+/**
+ * Feed entries matched to an item that already exists and was left untouched. Polls skip these so
+ * a canonical URL that differs from the entry link cannot re-insert the same entry every time.
+ */
+export const feedSeen = sqliteTable(
+	'feed_seen',
+	{
+		feedId: text('feed_id')
+			.notNull()
+			.references(() => feed.id, { onDelete: 'cascade' }),
+		/** The entry's GUID when it has one; null for feeds that only publish links. */
+		guid: text('guid'),
+		/** The normalized entry link, always present. */
+		normalizedUrl: text('normalized_url').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [
+		uniqueIndex('feed_seen_feed_guid_idx').on(table.feedId, table.guid),
+		uniqueIndex('feed_seen_feed_url_idx').on(table.feedId, table.normalizedUrl)
+	]
+);
+
 /** One row per user: the snapshot needed to undo their most recent triage action. */
 export const undo = sqliteTable('undo', {
 	userId: text('user_id')
@@ -180,7 +202,7 @@ export type UndoFeedRow = {
 	keptItemIds: string[];
 };
 
-/** A fully serialized item so unsubscribe can restore the rows it deleted. */
+/** A fully serialized item (and its content) so unsubscribe can restore the rows it deleted. */
 export type UndoDeletedItemRow = {
 	kind: 'deleted-item';
 	item: {
@@ -213,6 +235,13 @@ export type UndoDeletedItemRow = {
 		createdAt: number;
 		updatedAt: number;
 	};
+	/** The stored article or feed summary, restored with the item instead of re-extracting. */
+	content: {
+		html: string;
+		text: string;
+		extractor: string;
+		extractedAt: number;
+	} | null;
 };
 
 export type UndoRow = UndoTriageRow | UndoFeedRow | UndoDeletedItemRow;

@@ -3,24 +3,34 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const migrations = readdirSync('drizzle');
-const migrationFile = migrations.find((name) => name.endsWith('_search_fts.sql'));
-if (!migrationFile) throw new Error('The search FTS migration is missing');
+// The newest search migration transforms the table in place; run every search migration so the
+// test exercises the real upgrade path rather than only the final schema.
+const migrationFiles = readdirSync('drizzle')
+	.filter((name) => name.endsWith('_search_fts.sql') || name.endsWith('_search_fts_external.sql'))
+	.sort();
+if (migrationFiles.length < 2) throw new Error('The search FTS migrations are missing');
 
-const sql = readFileSync(join('drizzle', migrationFile), 'utf8');
-const statements = sql
-	.split('--> statement-breakpoint')
-	.map((statement) => statement.trim())
-	.filter(Boolean);
+const statements = migrationFiles.flatMap((name) =>
+	readFileSync(join('drizzle', name), 'utf8')
+		.split('--> statement-breakpoint')
+		.map((statement) => statement.trim())
+		.filter(Boolean)
+);
 
 let db: Database.Database;
 
 function matches(term: string): string[] {
 	return (
 		db
-			.prepare('SELECT item_id FROM item_fts WHERE item_fts MATCH ? ORDER BY bm25(item_fts)')
-			.all(term) as Array<{ item_id: string }>
-	).map((row) => row.item_id);
+			.prepare(
+				`SELECT item.id AS id
+				 FROM item_fts
+				 JOIN item ON item.rowid = item_fts.rowid
+				 WHERE item_fts MATCH ?
+				 ORDER BY bm25(item_fts)`
+			)
+			.all(term) as Array<{ id: string }>
+	).map((row) => row.id);
 }
 
 function insertItem(id: string, title: string, url = `https://example.com/${id}`): void {
@@ -31,6 +41,10 @@ function insertItem(id: string, title: string, url = `https://example.com/${id}`
 		'Fixture Journal',
 		url
 	);
+}
+
+function applyMigrations(): void {
+	for (const statement of statements) db.exec(statement);
 }
 
 beforeEach(() => {
@@ -57,21 +71,21 @@ afterEach(() => {
 });
 
 describe('search FTS migration', () => {
-	it('backs up existing items and article text', () => {
+	it('backs up existing items and article text before the external-content index exists', () => {
 		insertItem('old', 'An Older Article');
 		db.prepare('INSERT INTO item_content (item_id, text) VALUES (?, ?)').run(
 			'old',
 			'The archived body mentions a wombat.'
 		);
 
-		for (const statement of statements) db.exec(statement);
+		applyMigrations();
 
 		expect(matches('wombat')).toEqual(['old']);
 		expect(matches('older')).toEqual(['old']);
 	});
 
 	it('keeps title, author, site, body and URL in sync through triggers', () => {
-		for (const statement of statements) db.exec(statement);
+		applyMigrations();
 
 		insertItem('one', 'The Quiet Web');
 		expect(matches('quiet')).toEqual(['one']);
@@ -102,17 +116,37 @@ describe('search FTS migration', () => {
 
 		db.prepare('DELETE FROM item WHERE id = ?').run('one');
 		expect(matches('louder')).toEqual([]);
+
+		expect(() => db.exec("INSERT INTO item_fts(item_fts) VALUES('integrity-check')")).not.toThrow();
 	});
 
-	it('does not duplicate index rows when triggers fire repeatedly', () => {
-		for (const statement of statements) db.exec(statement);
+	it('does not leave stale terms behind when content is updated or deleted', () => {
+		applyMigrations();
+		insertItem('one', 'The Quiet Web');
+		db.prepare('INSERT INTO item_content (item_id, text) VALUES (?, ?)').run('one', 'A wombat.');
+
+		db.prepare('UPDATE item_content SET text = ? WHERE item_id = ?').run('A badger.', 'one');
+		expect(matches('wombat')).toEqual([]);
+		expect(matches('badger')).toEqual(['one']);
+
+		db.prepare('DELETE FROM item_content WHERE item_id = ?').run('one');
+		expect(matches('badger')).toEqual([]);
+		expect(matches('quiet')).toEqual(['one']);
+
+		db.prepare('DELETE FROM item WHERE id = ?').run('one');
+		expect(matches('quiet')).toEqual([]);
+	});
+
+	it('does not duplicate index rows when extraction updates content repeatedly', () => {
+		applyMigrations();
 
 		insertItem('one', 'The Quiet Web');
+		const upsert = db.prepare(
+			`INSERT INTO item_content (item_id, text) VALUES (?, ?)
+			 ON CONFLICT(item_id) DO UPDATE SET text = excluded.text`
+		);
 		for (let index = 0; index < 3; index++) {
-			db.prepare('INSERT OR REPLACE INTO item_content (item_id, text) VALUES (?, ?)').run(
-				'one',
-				`The body mentions a wombat (${index}).`
-			);
+			upsert.run('one', `The body mentions a wombat (${index}).`);
 		}
 
 		const count = db
@@ -122,7 +156,7 @@ describe('search FTS migration', () => {
 	});
 
 	it('removes the index row when item deletion cascades to content', () => {
-		for (const statement of statements) db.exec(statement);
+		applyMigrations();
 
 		insertItem('one', 'The Quiet Web');
 		db.prepare('INSERT INTO item_content (item_id, text) VALUES (?, ?)').run(
@@ -136,7 +170,7 @@ describe('search FTS migration', () => {
 	});
 
 	it('ignores accents and case in both directions', () => {
-		for (const statement of statements) db.exec(statement);
+		applyMigrations();
 
 		insertItem('one', 'Café Culture');
 		db.prepare('INSERT INTO item_content (item_id, text) VALUES (?, ?)').run(
@@ -151,7 +185,7 @@ describe('search FTS migration', () => {
 	});
 
 	it('ranks a title match above a body match and keeps failed items searchable', () => {
-		for (const statement of statements) db.exec(statement);
+		applyMigrations();
 
 		insertItem('title', 'Zebra Science', 'https://example.com/title');
 		db.prepare('INSERT INTO item_content (item_id, text) VALUES (?, ?)').run(
@@ -165,7 +199,6 @@ describe('search FTS migration', () => {
 			'A study of the zebra.'
 		);
 
-		// Failed extraction: no item_content at all.
 		insertItem('failed', 'No Extractable Text', 'https://example.com/broken-url-token');
 
 		expect(matches('zebra')).toEqual(['title', 'body']);
@@ -174,7 +207,7 @@ describe('search FTS migration', () => {
 	});
 
 	it('produces snippets with the configured markers', () => {
-		for (const statement of statements) db.exec(statement);
+		applyMigrations();
 
 		insertItem('one', 'The Quiet Web');
 		db.prepare('INSERT INTO item_content (item_id, text) VALUES (?, ?)').run(

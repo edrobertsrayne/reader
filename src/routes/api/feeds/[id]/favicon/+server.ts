@@ -1,10 +1,11 @@
 import { getFeedFavicon } from '#lib/server/feeds/store.ts';
+import { requireApiUser } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = ({ locals, params }) => {
-	if (!locals.user) return new Response(null, { status: 401 });
+export const GET: RequestHandler = ({ params }) => {
+	const user = requireApiUser();
 
-	const png = getFeedFavicon(locals.user.id, params.id);
+	const png = getFeedFavicon(user.id, params.id);
 	if (!png) return new Response(null, { status: 404 });
 
 	return new Response(new Uint8Array(png), {

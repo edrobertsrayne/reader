@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import { TEST_CLOCK } from '$app/env/private';
 import type { RequestHandler } from './$types';
 
@@ -7,17 +8,17 @@ import type { RequestHandler } from './$types';
  * `TEST_CLOCK=1` the whole body below disappears and this answers 404 before authentication. Even
  * in a test build it still requires the owner's session.
  */
-export const GET: RequestHandler = async ({ locals }) => {
+export const GET: RequestHandler = async () => {
 	if (!TEST_CLOCK) return new Response(null, { status: 404 });
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+	requireApiUser();
 
 	const { now } = await import('#lib/server/clock.ts');
 	return json({ now: now().toISOString() });
 };
 
-export const POST: RequestHandler = async ({ locals, request }) => {
+export const POST: RequestHandler = async ({ request }) => {
 	if (!TEST_CLOCK) return new Response(null, { status: 404 });
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+	requireApiUser();
 
 	let body: unknown;
 	try {

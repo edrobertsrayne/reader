@@ -57,6 +57,94 @@ function replaceIframes(root: ParentNode, document: Document, baseUrl: string): 
 	}
 }
 
+function absolute(value: string | null, baseUrl: string): string | null {
+	if (!value) return null;
+	try {
+		const url = new URL(value, baseUrl);
+		return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+	} catch {
+		return null;
+	}
+}
+
+function imageSource(value: string | null, baseUrl: string): string | null {
+	if (!value) return null;
+	if (value.trim().toLowerCase().startsWith('data:')) return value;
+	return absolute(value, baseUrl);
+}
+
+function absolutizeSrcset(value: string, baseUrl: string): string {
+	return value
+		.split(',')
+		.map((candidate) => {
+			const [source, ...descriptor] = candidate.trim().split(/\s+/);
+			const resolved = imageSource(source, baseUrl);
+			return resolved ? [resolved, ...descriptor].join(' ') : candidate.trim();
+		})
+		.join(', ');
+}
+
+const FORBID_TAGS = [
+	'script',
+	'style',
+	'form',
+	'input',
+	'button',
+	'select',
+	'textarea',
+	'option',
+	'object',
+	'embed',
+	'link',
+	'meta',
+	'base'
+];
+const FORBID_ATTR = ['style'];
+const ADD_ATTR = ['referrerpolicy', 'loading', 'decoding'];
+
+/**
+ * The one sanitizer for article and feed HTML: absolutizes links and images, turns embeds into
+ * links, stops images sending a referrer, and applies the single DOMPurify policy.
+ */
+export function sanitizeArticleHtml(html: string, document: Document, baseUrl: string): string {
+	const window = document.defaultView;
+	if (!window) throw new ExtractionError('The page could not be sanitized');
+
+	const container = document.createElement('div');
+	container.innerHTML = html;
+
+	for (const anchor of [...container.querySelectorAll('a[href]')]) {
+		const href = absolute(anchor.getAttribute('href'), baseUrl);
+		if (href) anchor.setAttribute('href', href);
+	}
+
+	for (const image of [...container.querySelectorAll('img')]) {
+		const src = imageSource(image.getAttribute('src'), baseUrl);
+		if (src) image.setAttribute('src', src);
+		else image.removeAttribute('src');
+
+		const srcset = image.getAttribute('srcset');
+		if (srcset) image.setAttribute('srcset', absolutizeSrcset(srcset, baseUrl));
+
+		image.setAttribute('referrerpolicy', 'no-referrer');
+		image.setAttribute('loading', 'lazy');
+		image.setAttribute('decoding', 'async');
+	}
+
+	replaceIframes(container, document, baseUrl);
+
+	const purify = createDOMPurify(window);
+	return purify.sanitize(container.innerHTML, {
+		FORBID_TAGS,
+		FORBID_ATTR,
+		ADD_ATTR,
+		KEEP_CONTENT: false
+	});
+}
+
+/** Feed summaries are sanitized by the same path; this is the tag they record in item_content. */
+export const FEED_SUMMARY_EXTRACTOR = 'feed-summary@1';
+
 function headingId(text: string, index: number): string {
 	const slug = text
 		.toLowerCase()
@@ -77,7 +165,7 @@ export function extract(
 	extractor: string = EXTRACTOR
 ): ExtractedArticle {
 	const dom = new JSDOM(html, { url });
-	const { document, window } = dom.window;
+	const { document } = dom.window;
 
 	try {
 		// Readability drops iframes outright, so turn them into links first; the embed stays
@@ -95,12 +183,19 @@ export function extract(
 		const textContent = (article.textContent ?? '').replace(/\s+/g, ' ').trim();
 		if (!textContent) throw new ExtractionError('The article had no readable text');
 
-		const purify = createDOMPurify(window);
 		const container = document.createElement('div');
 		container.innerHTML = article.content ?? '';
 
+		const clean = sanitizeArticleHtml(container.innerHTML, document, url);
+
+		const cleanContainer = document.createElement('div');
+		cleanContainer.innerHTML = clean;
+
+		// Heading ids are assigned after sanitizing: DOMPurify drops ids that would clobber a
+		// document property (`title`, `images`, `links`, `fonts`), which used to empty the Contents
+		// tab for those headings.
 		const usedIds = new Map<string, number>();
-		for (const heading of [...container.querySelectorAll('h2, h3')]) {
+		for (const heading of [...cleanContainer.querySelectorAll('h2, h3')]) {
 			const text = heading.textContent?.trim() ?? '';
 			if (!text) continue;
 			let id = headingId(text, usedIds.size + 1);
@@ -109,38 +204,6 @@ export function extract(
 			if (count > 0) id = `${id}-${count + 1}`;
 			heading.setAttribute('id', id);
 		}
-
-		replaceIframes(container, document, url);
-
-		for (const image of [...container.querySelectorAll('img')]) {
-			image.setAttribute('referrerpolicy', 'no-referrer');
-			image.setAttribute('loading', 'lazy');
-			image.setAttribute('decoding', 'async');
-		}
-
-		const clean = purify.sanitize(container.innerHTML, {
-			FORBID_TAGS: [
-				'script',
-				'style',
-				'form',
-				'input',
-				'button',
-				'select',
-				'textarea',
-				'option',
-				'object',
-				'embed',
-				'link',
-				'meta',
-				'base'
-			],
-			FORBID_ATTR: ['style'],
-			ADD_ATTR: ['referrerpolicy', 'loading', 'decoding'],
-			KEEP_CONTENT: false
-		});
-
-		const cleanContainer = document.createElement('div');
-		cleanContainer.innerHTML = clean;
 
 		// The reader shows the lead image and byline in its own header, so drop the copies that
 		// Readability kept at the top of the article body.

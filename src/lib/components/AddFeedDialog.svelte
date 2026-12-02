@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 	import { Dialog } from 'bits-ui';
 	import { invalidateAll } from '$app/navigation';
 	import { registerShortcut } from '#lib/keyboard.ts';
@@ -24,8 +25,10 @@
 	let report = $state<Report | null>(null);
 	let importing = $state(false);
 	let fileInput: HTMLInputElement | null = $state(null);
+	let importSequence = 0;
 
 	function reset() {
+		importSequence += 1;
 		url = '';
 		error = null;
 		duplicate = null;
@@ -115,6 +118,7 @@
 		report = null;
 		importing = true;
 		pending = true;
+		const mine = ++importSequence;
 
 		try {
 			const form = new FormData();
@@ -125,14 +129,40 @@
 				return;
 			}
 
-			report = (await response.json()) as Report;
-			await invalidateAll();
+			const { jobId } = (await response.json()) as { jobId: string };
+			for (;;) {
+				const poll = await fetch(`/api/feeds/opml?jobId=${encodeURIComponent(jobId)}`);
+				if (mine !== importSequence) return;
+				if (!poll.ok) {
+					error = await readError(poll);
+					return;
+				}
+
+				const state = (await poll.json()) as {
+					status: 'queued' | 'running' | 'done' | 'failed';
+					report?: Report;
+					message?: string;
+				};
+				if (state.status === 'failed') {
+					error = state.message || 'Could not import that OPML file.';
+					return;
+				}
+				if (state.status === 'done' && state.report) {
+					report = state.report;
+					await invalidateAll();
+					return;
+				}
+
+				await new Promise((resolve) => setTimeout(resolve, 400));
+			}
 		} catch {
-			error = 'Could not import that OPML file.';
+			if (mine === importSequence) error = 'Could not import that OPML file.';
 		} finally {
-			importing = false;
-			pending = false;
-			input.value = '';
+			if (mine === importSequence) {
+				importing = false;
+				pending = false;
+				input.value = '';
+			}
 		}
 	}
 
@@ -258,7 +288,7 @@
 					<button
 						type="submit"
 						disabled={pending || (choices.length === 0 && url.trim().length === 0)}
-						class="h-8 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-50"
+						class={OUTLINE_BUTTON_CLASS}
 					>
 						{pending ? 'Adding…' : 'Add feed'}
 					</button>

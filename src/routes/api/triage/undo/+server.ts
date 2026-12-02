@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import { now } from '#lib/server/clock.ts';
 import { getFeedById } from '#lib/server/feeds/store.ts';
 import { enqueueExtraction } from '#lib/server/jobs/extract.ts';
@@ -6,8 +7,8 @@ import { schedulePoll } from '#lib/server/jobs/schedule.ts';
 import { undoLast } from '#lib/server/undo.ts';
 import type { RequestHandler } from './$types';
 
-export const POST: RequestHandler = async ({ locals, request }) => {
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const POST: RequestHandler = async ({ request }) => {
+	const user = requireApiUser();
 
 	let token: string | undefined;
 	try {
@@ -17,7 +18,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		// The shortcut sends no body at all; the latest snapshot is used.
 	}
 
-	const { restored, reextract, feedIds } = undoLast(locals.user.id, token);
+	const { restored, reextract, feedIds } = undoLast(user.id, token);
 	if (restored === 0) {
 		return json({ message: 'Nothing to undo' }, { status: 409 });
 	}

@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import {
 	getItemById,
 	markItemRead,
@@ -9,8 +10,8 @@ import { enqueueTryHarder } from '#lib/server/jobs/extract.ts';
 import { tryHarderAvailable } from '#lib/server/playwright.ts';
 import type { RequestHandler } from './$types';
 
-export const POST: RequestHandler = async ({ locals, params, request }) => {
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const POST: RequestHandler = async ({ params, request }) => {
+	const user = requireApiUser();
 
 	let body: unknown;
 	try {
@@ -21,7 +22,7 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 
 	const input = (body ?? {}) as { action?: unknown; progress?: unknown };
 	if (input.action === 'read' || input.action === 'unread') {
-		markItemRead(locals.user.id, params.id, input.action === 'read');
+		markItemRead(user.id, params.id, input.action === 'read');
 		return json({ ok: true });
 	}
 	if (
@@ -29,13 +30,13 @@ export const POST: RequestHandler = async ({ locals, params, request }) => {
 		typeof input.progress === 'number' &&
 		Number.isFinite(input.progress)
 	) {
-		setItemProgress(locals.user.id, params.id, input.progress);
+		setItemProgress(user.id, params.id, input.progress);
 		return json({ ok: true });
 	}
 
 	if (input.action === 'try-harder') {
 		const item = getItemById(params.id);
-		if (!item || item.userId !== locals.user.id) {
+		if (!item || item.userId !== user.id) {
 			return json({ message: 'Article not found' }, { status: 404 });
 		}
 		if (!(await tryHarderAvailable())) {

@@ -10,21 +10,23 @@
 export const HIGHLIGHT_OPEN = '\u0001';
 export const HIGHLIGHT_CLOSE = '\u0002';
 
-function splitTerms(input: string): string[] {
-	const terms: string[] = [];
+type Term = { text: string; quoted: boolean };
+
+function splitTerms(input: string): Term[] {
+	const terms: Term[] = [];
 	let bare = '';
 	let phrase = '';
 	let quoted = false;
 
 	function flushBare() {
 		const text = bare.trim();
-		if (text) terms.push(text);
+		if (text) terms.push({ text, quoted: false });
 		bare = '';
 	}
 
 	function flushPhrase() {
 		const text = phrase.trim();
-		if (text) terms.push(text);
+		if (text) terms.push({ text, quoted: true });
 		phrase = '';
 	}
 
@@ -58,8 +60,9 @@ export function buildMatchQuery(input: string): string | null {
 
 	return terms
 		.map((term, index) => {
-			const quoted = `"${term.replace(/"/g, '""')}"`;
-			return index === terms.length - 1 ? `${quoted}*` : quoted;
+			const quoted = `"${term.text.replace(/"/g, '""')}"`;
+			const prefix = index === terms.length - 1 && !term.quoted;
+			return prefix ? `${quoted}*` : quoted;
 		})
 		.join(' ');
 }

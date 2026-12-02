@@ -5,15 +5,18 @@ import { now } from '../clock.ts';
 import { db } from '../db/index.ts';
 import {
 	feed,
+	feedSeen,
 	item,
 	itemContent,
 	type Feed,
 	type Item,
+	type ItemContent,
 	type UndoDeletedItemRow,
 	type UndoFeedRow,
 	type UndoRow
 } from '../db/schema.ts';
 import { enqueueExtraction } from '../jobs/extract.ts';
+import { FEED_SUMMARY_EXTRACTOR } from '../extract.ts';
 import { ensureExpiryScheduled, schedulePoll } from '../jobs/schedule.ts';
 import { INBOX_PAGE_SIZE, type InboxPage } from '../items.ts';
 import { markDone, type TriageResult } from '../triage.ts';
@@ -156,7 +159,21 @@ function insertEntries(
 				.where(and(eq(item.feedId, feedRow.id), eq(item.guid, entry.guid)))
 				.get();
 			if (sameGuid) continue;
+
+			const seenGuid = tx
+				.select({ guid: feedSeen.guid })
+				.from(feedSeen)
+				.where(and(eq(feedSeen.feedId, feedRow.id), eq(feedSeen.guid, entry.guid)))
+				.get();
+			if (seenGuid) continue;
 		}
+
+		const seenUrl = tx
+			.select({ guid: feedSeen.guid })
+			.from(feedSeen)
+			.where(and(eq(feedSeen.feedId, feedRow.id), eq(feedSeen.normalizedUrl, normalizedUrl)))
+			.get();
+		if (seenUrl) continue;
 
 		const summary = prepareSummary(entry.summaryHtml, entry.url);
 		const id = crypto.randomUUID();
@@ -193,7 +210,7 @@ function insertEntries(
 					itemId: id,
 					html: summary.html,
 					text: summary.text,
-					extractor: 'feed@1',
+					extractor: FEED_SUMMARY_EXTRACTOR,
 					extractedAt: at
 				})
 				.run();
@@ -510,7 +527,7 @@ function serializeFeedSnapshot(row: Feed): UndoFeedRow {
 	};
 }
 
-function serializeDeletedItem(row: Item): UndoDeletedItemRow {
+function serializeDeletedItem(row: Item, content: ItemContent | null): UndoDeletedItemRow {
 	return {
 		kind: 'deleted-item',
 		item: {
@@ -542,7 +559,15 @@ function serializeDeletedItem(row: Item): UndoDeletedItemRow {
 			extractError: row.extractError,
 			createdAt: row.createdAt.getTime(),
 			updatedAt: row.updatedAt.getTime()
-		}
+		},
+		content: content
+			? {
+					html: content.html,
+					text: content.text,
+					extractor: content.extractor,
+					extractedAt: content.extractedAt.getTime()
+				}
+			: null
 	};
 }
 
@@ -575,6 +600,21 @@ export function unsubscribeFeed(
 			.all();
 
 		const deletedIds = new Set(untouched.map((row) => row.id));
+		const contents = new Map(
+			(untouched.length > 0
+				? tx
+						.select()
+						.from(itemContent)
+						.where(
+							inArray(
+								itemContent.itemId,
+								untouched.map((row) => row.id)
+							)
+						)
+						.all()
+				: []
+			).map((row) => [row.itemId, row])
+		);
 		const kept = tx
 			.select({ id: item.id })
 			.from(item)
@@ -610,12 +650,15 @@ export function unsubscribeFeed(
 			.where(and(eq(feed.id, feedId), eq(feed.userId, userId)))
 			.run();
 
-		return { untouched, kept: kept.map((row) => row.id) };
+		return { untouched, contents, kept: kept.map((row) => row.id) };
 	});
 
 	const feedSnapshot = serializeFeedSnapshot(current);
 	feedSnapshot.keptItemIds = result.kept;
-	const rows: UndoRow[] = [feedSnapshot, ...result.untouched.map(serializeDeletedItem)];
+	const rows: UndoRow[] = [
+		feedSnapshot,
+		...result.untouched.map((row) => serializeDeletedItem(row, result.contents.get(row.id) ?? null))
+	];
 	const undoToken = recordUndo(userId, rows);
 
 	return {
@@ -626,7 +669,7 @@ export function unsubscribeFeed(
 	};
 }
 
-/** Runs the daily auto-done rule across every feed, one undo snapshot per user. */
+/** Runs the daily auto-done rule across every feed; a system action, so it records no undo. */
 export function expireFeedItems(): number {
 	const at = now();
 	const rows = db
@@ -646,7 +689,7 @@ export function expireFeedItems(): number {
 
 	let changed = 0;
 	for (const [userId, ids] of byUser) {
-		changed += markDone(userId, ids, 'auto').changed;
+		changed += markDone(userId, ids, 'auto', { recordUndo: false }).changed;
 	}
 	return changed;
 }

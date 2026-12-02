@@ -24,6 +24,12 @@
 	--accent: #3d5a80;
 	--sel: color-mix(in srgb, var(--accent) 8%, var(--bg));
 	--overlay: rgb(0 0 0 / 0.32);
+	--feed-icon-0: #3d5a80;
+	--feed-icon-1: #4f6b6b;
+	--feed-icon-2: #6b6045;
+	--feed-icon-3: #7a5145;
+	--feed-icon-4: #56607a;
+	--feed-icon-5: #5b6b4f;
 
 	color-scheme: light;
 }
@@ -41,6 +47,12 @@
 	--accent: #93abc9;
 	--sel: color-mix(in srgb, var(--accent) 14%, var(--bg));
 	--overlay: rgb(0 0 0 / 0.55);
+	--feed-icon-0: #93abc9;
+	--feed-icon-1: #8fb3b3;
+	--feed-icon-2: #b8a77e;
+	--feed-icon-3: #c49483;
+	--feed-icon-4: #98a3c2;
+	--feed-icon-5: #9fb08c;
 
 	color-scheme: dark;
 }

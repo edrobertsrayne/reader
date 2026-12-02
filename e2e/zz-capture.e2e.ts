@@ -185,3 +185,46 @@ test('Try harder blocks requests to a private address and still extracts', async
 	// Images are aborted during rendering.
 	expect(after.images).toBe(before.images);
 });
+
+test('Try harder blocks WebSocket connections to private addresses and still extracts', async ({
+	page,
+	request
+}) => {
+	const before = (await (await request.get(`${FIXTURE_ORIGIN}/__private-hits`)).json()) as {
+		hits: number;
+		attempts: number;
+		images: number;
+	};
+
+	await waitForHydration(page);
+	await saveArticle(page, `${FIXTURE_ORIGIN}/render-websocket`);
+
+	const row = page.getByTestId('inbox-row').first();
+	await expect(row).toHaveAttribute('data-status', 'failed', { timeout: 30_000 });
+	await row.locator('button').first().click();
+
+	await page.getByTestId('try-harder').click();
+	await expect(page.locator('.reader-body')).toContainText('This page tried to open a WebSocket', {
+		timeout: 60_000
+	});
+
+	const after = (await (await request.get(`${FIXTURE_ORIGIN}/__private-hits`)).json()) as {
+		hits: number;
+		attempts: number;
+		images: number;
+	};
+	// The page ran and constructed the socket, but the handshake never reached the private server.
+	expect(after.hits).toBe(before.hits);
+});
+
+test('Try harder stops chunked responses that pass the size cap', async ({ page }) => {
+	await waitForHydration(page);
+	await saveArticle(page, `${FIXTURE_ORIGIN}/render-chunked`);
+
+	const row = page.getByTestId('inbox-row').first();
+	await expect(row).toHaveAttribute('data-status', 'failed', { timeout: 30_000 });
+	await row.locator('button').first().click();
+
+	await page.getByTestId('try-harder').click();
+	await expect(page.getByText(/rendered page was too large/i)).toBeVisible({ timeout: 60_000 });
+});

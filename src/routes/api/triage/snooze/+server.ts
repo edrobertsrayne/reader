@@ -1,13 +1,14 @@
 import { json } from '@sveltejs/kit';
+import { requireApiUser } from '#lib/server/session.ts';
 import { now } from '#lib/server/clock.ts';
 import { getSettings } from '#lib/server/settings.ts';
 import { snoozeOptions } from '#lib/snooze.ts';
 import type { RequestHandler } from './$types';
 
-export const GET: RequestHandler = ({ locals }) => {
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const GET: RequestHandler = () => {
+	const user = requireApiUser();
 
-	const settings = getSettings(locals.user.id);
+	const settings = getSettings(user.id);
 	const timezone = settings.timezone || 'UTC';
 	const at = now();
 

@@ -4,12 +4,15 @@ import { looksLikeFeed } from '../feed-detect.ts';
 import { findCanonicalLink } from '../html-meta.ts';
 import {
 	applyCanonicalUrl,
+	deleteItemById,
+	findItemByNormalizedUrl,
 	getItemById,
 	getReaderItem,
 	markExtractFailed,
 	markTryHarderFailed,
 	markTryHarderFinished,
 	markTryHarderPending,
+	rememberFeedEntry,
 	updateExtracted
 } from '../items.ts';
 import {
@@ -45,6 +48,7 @@ export function enqueueTryHarder(itemId: string): void {
 }
 
 function failureMessage(error: Error): string {
+	if (error instanceof PermanentJobError) return error.message;
 	if (error instanceof UrlBlockedError) return 'That address is not allowed.';
 	if (error instanceof FetchTimeoutError) return 'The site took too long to respond.';
 	if (error instanceof FetchUnreachableError) return 'Could not reach the site.';
@@ -115,8 +119,25 @@ export function registerExtractJob(): void {
 				throw error instanceof ExtractionError ? new PermanentJobError(error.message) : error;
 			}
 
-			const canonical = chooseCanonicalUrl(finalUrl, findCanonicalLink(html, finalUrl));
-			const targetId = applyCanonicalUrl(item.userId, item.id, canonical) ?? item.id;
+			const declaredCanonical = findCanonicalLink(html, finalUrl);
+			let targetId = item.id;
+
+			if (declaredCanonical) {
+				const canonical = chooseCanonicalUrl(finalUrl, declaredCanonical);
+
+				if (item.feedId) {
+					const target = findItemByNormalizedUrl(item.userId, canonical);
+					// The entry is a duplicate of an item the owner already has. Leave that item
+					// alone (it may be done) and remember the entry so later polls skip it.
+					rememberFeedEntry(item.feedId, item.guid, item.normalizedUrl);
+					if (target && target.id !== item.id) {
+						deleteItemById(item.id);
+						return;
+					}
+				}
+
+				targetId = applyCanonicalUrl(item.userId, item.id, canonical) ?? item.id;
+			}
 
 			if (mode === 'playwright' && existing?.content) {
 				const replace = shouldReplaceContent(

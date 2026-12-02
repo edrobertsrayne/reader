@@ -57,10 +57,9 @@ test('save, read and u returns to the same selected row', async ({ page }) => {
 	await openTitle(page, 'The Quiet Web');
 
 	await expect(page.locator('.reader-body')).toContainText('The quiet web is not a place');
-	await expect(page.getByRole('link', { name: /Open original/ })).toHaveAttribute(
-		'href',
-		`${FIXTURE_ORIGIN}/article`
-	);
+	await expect(
+		page.getByTestId('info-panel').getByRole('link', { name: /Open original/ })
+	).toHaveAttribute('href', `${FIXTURE_ORIGIN}/article`);
 
 	await page.keyboard.press('u');
 	await expect(page).toHaveURL(/\?sel=/);
@@ -280,7 +279,7 @@ test('a failed extraction stays in the inbox with Open original and Try harder',
 
 	await rowFor(page, "couldn't extract").locator('button').first().click();
 	await expect(page.getByText("couldn't extract", { exact: false }).first()).toBeVisible();
-	await expect(page.getByRole('link', { name: /Open original/ })).toHaveAttribute(
+	await expect(page.locator('main').getByRole('link', { name: /Open original/ })).toHaveAttribute(
 		'href',
 		`${FIXTURE_ORIGIN}/error`
 	);
@@ -294,4 +293,24 @@ test('the CSP allows self scripts, any image origin and no frames', async ({ pag
 	expect(csp).toContain("script-src 'self'");
 	expect(csp).toContain('img-src * data:');
 	expect(csp).toContain("frame-src 'none'");
+});
+
+test('the root layout syncs the theme cookie before the first reader page', async ({ page }) => {
+	await ensureExtracted(page, '/article', 'The Quiet Web');
+	const id = await rowFor(page, 'The Quiet Web').getAttribute('data-item-id');
+	expect(id).toBeTruthy();
+
+	await page.request.post('/api/settings', { data: { theme: 'dark' } });
+	await page.evaluate(() => {
+		document.cookie = 'theme=; path=/; max-age=0';
+	});
+
+	await page.goto(`/item/${id}`);
+	await expect(page.locator('html')).toHaveClass(/dark/);
+	expect(await page.evaluate(() => document.cookie)).toContain('theme=dark');
+
+	await page.request.post('/api/settings', { data: { theme: 'system' } });
+	await page.evaluate(() => {
+		document.cookie = 'theme=; path=/; max-age=0';
+	});
 });
