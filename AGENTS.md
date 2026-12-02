@@ -6,7 +6,7 @@ Guidance for agents working in this repo. Read `README.md` first for the product
 
 - `npm run dev`: dev server.
 - `npm run check`: type check. Must show 0 errors.
-- `npm run lint`: Prettier check and ESLint.
+- `npm run lint`: Prettier check and ESLint. A husky pre-commit hook runs both on staged files via lint-staged; fix failures instead of skipping it with `--no-verify`.
 - `npm run test:unit`: Vitest. `npm run test:e2e`: Playwright.
 - `npm run auth:schema`: regenerates `src/lib/server/db/auth.schema.ts`. Do not hand-edit it. It is excluded from Prettier.
 - `npm run prototype` exists only on branch `prototype/ui-exploration`. Run prototypes there, not on main.

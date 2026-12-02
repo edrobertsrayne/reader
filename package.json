@@ -15,7 +15,7 @@
 		"build": "vite build",
 		"preview": "vite preview",
 		"start": "node build",
-		"prepare": "svelte-kit sync || echo ''",
+		"prepare": "svelte-kit sync || echo ''; husky || true",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"lint": "prettier --check . && eslint .",
@@ -28,6 +28,10 @@
 		"db:migrate": "drizzle-kit migrate",
 		"db:studio": "drizzle-kit studio",
 		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes"
+	},
+	"lint-staged": {
+		"*": "prettier --check --ignore-unknown",
+		"*.{js,ts,svelte}": "eslint --no-warn-ignored"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
@@ -54,6 +58,8 @@
 		"eslint-config-prettier": "^10.1.8",
 		"eslint-plugin-svelte": "^3.24.1",
 		"globals": "^17.14.0",
+		"husky": "^9.1.7",
+		"lint-staged": "^17.6.3",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",
 		"prettier-plugin-tailwindcss": "^0.8.1",
@@ -81,6 +87,7 @@
 	"allowScripts": {
 		"esbuild@0.28.2": true,
 		"esbuild@0.25.12": true,
-		"esbuild@0.18.20": true
+		"esbuild@0.18.20": true,
+		"better-sqlite3@13.2.0": true
 	}
 }
