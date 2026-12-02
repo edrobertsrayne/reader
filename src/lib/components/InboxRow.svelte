@@ -15,7 +15,12 @@
 		onpin: () => void;
 		oninbox: () => void;
 		onsnooze: (at: Date) => void;
-		onbulkstart: () => void;
+		onbulkstart?: () => void;
+		/** Escaped HTML with matching words marked; omitted outside search results. */
+		titleHtml?: string;
+		snippetHtml?: string | null;
+		/** Shows the item's state and pinned flag, which search results need. */
+		showState?: boolean;
 	};
 
 	let {
@@ -29,7 +34,10 @@
 		onpin,
 		oninbox,
 		onsnooze,
-		onbulkstart
+		onbulkstart,
+		titleHtml,
+		snippetHtml,
+		showState = false
 	}: Props = $props();
 
 	const source = $derived(item.siteName || hostname(item.url));
@@ -86,21 +94,52 @@
 				</span>
 				<span class="truncate font-medium text-body">{source}</span>
 				<span class="shrink-0">· {relativeTime(item.enteredInboxAt)}</span>
-				{#if item.pinned}
+				{#if showState}
+					<span
+						class="shrink-0 rounded border border-border px-1 py-px text-[10px] font-medium tracking-wide text-muted uppercase"
+						data-testid="row-state"
+					>
+						{item.state === 'inbox' ? 'Inbox' : item.state === 'snoozed' ? 'Snoozed' : 'Done'}
+					</span>
+					{#if item.pinned}
+						<span
+							class="shrink-0 rounded border border-border px-1 py-px text-[10px] font-medium tracking-wide text-accent uppercase"
+							data-testid="row-pinned"
+						>
+							Pinned
+						</span>
+					{/if}
+				{:else if item.pinned}
 					<Icon name="pin" size={11} class="shrink-0 text-accent" />
 				{/if}
 			</div>
 
 			<div class="mt-0.5 truncate">
 				<span class="text-[15px] font-semibold text-text">
-					{item.title || hostname(item.url)}
+					{#if titleHtml !== undefined}
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
+						{@html titleHtml}
+					{:else}
+						{item.title || hostname(item.url)}
+					{/if}
 				</span>
-				{#if item.extractStatus === 'failed'}
+				{#if snippetHtml === undefined}
+					{#if item.extractStatus === 'failed'}
+						<span class="text-[13px] text-accent"> — couldn't extract</span>
+					{:else if item.excerpt}
+						<span class="text-[14px] text-faint"> — {item.excerpt}</span>
+					{/if}
+				{:else if item.extractStatus === 'failed'}
 					<span class="text-[13px] text-accent"> — couldn't extract</span>
-				{:else if item.excerpt}
-					<span class="text-[14px] text-faint"> — {item.excerpt}</span>
 				{/if}
 			</div>
+
+			{#if snippetHtml}
+				<div class="mt-0.5 truncate text-[13px] text-faint" data-testid="search-snippet">
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
+					{@html snippetHtml}
+				</div>
+			{/if}
 		</div>
 
 		<div
@@ -187,16 +226,18 @@
 			<Icon name="pin" size={17} />
 		</button>
 
-		<button
-			type="button"
-			class={actionClass}
-			aria-label="Select"
-			title="Select (x)"
-			data-triage="select"
-			onclick={onbulkstart}
-		>
-			<Icon name="select" size={17} />
-		</button>
+		{#if onbulkstart}
+			<button
+				type="button"
+				class={actionClass}
+				aria-label="Select"
+				title="Select (x)"
+				data-triage="select"
+				onclick={onbulkstart}
+			>
+				<Icon name="select" size={17} />
+			</button>
+		{/if}
 
 		<button
 			type="button"
