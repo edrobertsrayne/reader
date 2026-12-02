@@ -241,6 +241,13 @@
 	text-align: center;
 }
 
+/* Same gap below the marker as the marker has above it (3em at 1.2em = 3.6em). */
+.reader-done {
+	display: flex;
+	justify-content: center;
+	margin-top: 3.6em;
+}
+
 @media (max-width: 767px) {
 	.reader-prose {
 		padding: 76px 20px 140px;
