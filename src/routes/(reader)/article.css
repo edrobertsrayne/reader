@@ -9,6 +9,22 @@
 	font-optical-sizing: auto;
 	text-rendering: optimizeLegibility;
 	hanging-punctuation: first;
+	position: relative;
+}
+
+/* Current-paragraph marker for arrow/space navigation, drawn in the left margin. */
+.reader-marker {
+	position: absolute;
+	left: -16px;
+	width: 3px;
+	border-radius: 2px;
+	background: var(--accent);
+	opacity: 0;
+	pointer-events: none;
+	transition:
+		top 0.15s ease,
+		height 0.15s ease,
+		opacity 0.15s ease;
 }
 
 .reader-prose .reader-head {
@@ -228,6 +244,10 @@
 @media (max-width: 767px) {
 	.reader-prose {
 		padding: 76px 20px 140px;
+	}
+
+	.reader-marker {
+		left: 6px;
 	}
 
 	.reader-prose h1 {
