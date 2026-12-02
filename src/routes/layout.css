@@ -92,4 +92,11 @@
 		font-size: 10px;
 		font-weight: 400;
 	}
+
+	mark {
+		border-radius: 2px;
+		background: color-mix(in srgb, var(--accent) 20%, transparent);
+		color: inherit;
+		padding: 0 1px;
+	}
 }

@@ -29,6 +29,13 @@
       "when": 1796170216162,
       "tag": "0003_triage",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796172857907,
+      "tag": "0004_search_fts",
+      "breakpoints": true
     }
   ]
 }

@@ -147,8 +147,14 @@ export function getReaderItem(userId: string, id: string): ReaderItem | null {
 export type SavedItem = { item: Item; created: boolean };
 
 /** Inserts a saved article or moves an existing one back to the top of the inbox. */
-export function upsertSavedItem(userId: string, url: string, normalizedUrl: string): SavedItem {
+export function upsertSavedItem(
+	userId: string,
+	url: string,
+	normalizedUrl: string,
+	pageTitle?: string | null
+): SavedItem {
 	const at = now();
+	const probedTitle = pageTitle?.trim() ?? '';
 
 	return db.transaction((tx) => {
 		const existing = tx
@@ -167,6 +173,7 @@ export function upsertSavedItem(userId: string, url: string, normalizedUrl: stri
 					snoozeUntil: null,
 					doneReason: null,
 					doneAt: null,
+					title: existing.title.trim() ? existing.title : probedTitle,
 					extractStatus: existing.extractStatus === 'failed' ? 'pending' : existing.extractStatus,
 					extractError: existing.extractStatus === 'failed' ? null : existing.extractError,
 					updatedAt: at
@@ -185,7 +192,7 @@ export function upsertSavedItem(userId: string, url: string, normalizedUrl: stri
 				userId,
 				url,
 				normalizedUrl,
-				title: '',
+				title: probedTitle,
 				savedAt: at,
 				enteredInboxAt: at,
 				state: 'inbox',

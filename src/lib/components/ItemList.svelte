@@ -7,7 +7,7 @@
 	import type { Item } from '#lib/server/db/schema.ts';
 	import type { ListView } from '#lib/server/items.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
-	import { showUndoToast, triage, type TriageAction } from '#lib/triage-client.ts';
+	import { showUndoToast, triage, triageMessage, type TriageAction } from '#lib/triage-client.ts';
 	import Icon from './Icon.svelte';
 	import InboxRow from './InboxRow.svelte';
 	import SnoozeMenu from './SnoozeMenu.svelte';
@@ -111,38 +111,13 @@
 		bulk.clear();
 	}
 
-	function formatWhen(at: Date): string {
-		return new Intl.DateTimeFormat(undefined, {
-			weekday: 'short',
-			month: 'short',
-			day: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit'
-		}).format(at);
-	}
-
-	function messageFor(action: TriageAction, count: number, until?: Date, pinned?: boolean): string {
-		const multiple = count > 1 ? `${count} items ` : '';
-		switch (action) {
-			case 'done':
-				return count > 1 ? `${count} items moved to Done` : 'Moved to Done';
-			case 'snooze':
-				return until ? `Snoozed until ${formatWhen(until)}` : 'Snoozed';
-			case 'pin':
-				if (pinned) return multiple ? `${multiple}pinned` : 'Pinned';
-				return multiple ? `${multiple}unpinned` : 'Unpinned';
-			case 'inbox':
-				return count > 1 ? `${count} items moved to Inbox` : 'Moved to Inbox';
-		}
-	}
-
 	async function applyTriage(action: TriageAction, ids: string[], until?: Date) {
 		if (ids.length === 0) return;
 
 		const result = await triage(action, ids, until);
 		if (!result?.undoToken) return;
 
-		showUndoToast(messageFor(action, result.changed, until, result.pinned), result.undoToken);
+		showUndoToast(triageMessage(action, result.changed, until, result.pinned), result.undoToken);
 
 		const targets = new Set(ids);
 		const at = new Date();

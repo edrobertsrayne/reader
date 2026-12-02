@@ -19,7 +19,8 @@
 		settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6',
 		close: 'M6 6l12 12M18 6L6 18',
 		select: 'M4 5h16v14H4zM8 12l3 3 5-6',
-		calendar: 'M4 6h16v14H4zM8 3v6M16 3v6M4 11h16'
+		calendar: 'M4 6h16v14H4zM8 3v6M16 3v6M4 11h16',
+		search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35'
 	};
 
 	let {
