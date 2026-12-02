@@ -38,33 +38,29 @@
 	}: Props = $props();
 
 	const links = [
-		{ href: resolve('/(app)'), path: '/', label: 'Inbox', kbd: 'g i', icon: 'inbox' },
+		{ href: resolve('/(app)'), path: '/', label: 'Inbox', icon: 'inbox' },
 		{
 			href: resolve('/(app)/[view]', { view: 'saved' }),
 			path: '/saved',
 			label: 'Saved',
-			kbd: 'g s',
 			icon: 'bookmark'
 		},
 		{
 			href: resolve('/(app)/[view]', { view: 'done' }),
 			path: '/done',
 			label: 'Done',
-			kbd: 'g d',
 			icon: 'check'
 		},
 		{
 			href: resolve('/(app)/[view]', { view: 'pinned' }),
 			path: '/pinned',
 			label: 'Pinned',
-			kbd: 'g p',
 			icon: 'pin'
 		},
 		{
 			href: resolve('/(app)/[view]', { view: 'all' }),
 			path: '/all',
 			label: 'All',
-			kbd: 'g a',
 			icon: 'list'
 		}
 	];
@@ -106,7 +102,6 @@
 				<Icon name={link.icon} size={16} class="shrink-0" />
 				{#if !collapsed}
 					<span class="flex-1 truncate">{link.label}</span>
-					<kbd>{link.kbd}</kbd>
 				{/if}
 			</a>
 		{/each}
