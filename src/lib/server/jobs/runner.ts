@@ -8,7 +8,7 @@ const POLL_INTERVAL_MS = 1_500;
 
 export class PermanentJobError extends Error {}
 
-export type JobContext = { attempt: number; maxAttempts: number };
+export type JobContext = { jobId: string; attempt: number; maxAttempts: number };
 
 export type JobHandler = {
 	run: (payload: Record<string, unknown>, context: JobContext) => void | Promise<void>;
@@ -49,7 +49,8 @@ export function enqueueJob(
 
 function fail(jobRow: Job, error: Error, handler: JobHandler, permanent: boolean): void {
 	const at = now();
-	const delay = permanent ? null : nextRetryDelay(jobRow.attempts);
+	// `jobRow` is the row as it was before the claim; this failure belongs to the next attempt.
+	const delay = permanent ? null : nextRetryDelay(jobRow.attempts + 1);
 
 	if (delay === null) {
 		db.update(job)
@@ -106,6 +107,7 @@ async function runDueJob(): Promise<void> {
 
 	try {
 		await handler.run(due.payload, {
+			jobId: due.id,
 			attempt: due.attempts + 1,
 			maxAttempts: MAX_ATTEMPTS
 		});
@@ -144,6 +146,20 @@ export function runDueJobs(): Promise<void> {
 	return pass.finally(() => {
 		if (activePass === pass) activePass = null;
 	});
+}
+
+/**
+ * Returns jobs a previous process left `running` to the queue. The app runs as a single replica, so
+ * at boot every `running` row is stale: no handler from the old process is still alive.
+ */
+export function resetRunningJobs(): number {
+	const result = db
+		.update(job)
+		.set({ status: 'queued', updatedAt: now() })
+		.where(eq(job.status, 'running'))
+		.run();
+
+	return result.changes;
 }
 
 /** Starts the in-process poller. Call once at server boot, never during a build. */

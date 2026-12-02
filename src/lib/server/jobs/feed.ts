@@ -28,12 +28,12 @@ export function registerFeedJobs(): void {
 
 	registerJob('expire_feed_items', {
 		run() {
-			expireFeedItems();
-			ensureExpiryScheduled(new Date(now().getTime() + EXPIRY_INTERVAL_MS));
-		},
-
-		onFinalFailure() {
-			ensureExpiryScheduled(new Date(now().getTime() + EXPIRY_INTERVAL_MS));
+			try {
+				expireFeedItems();
+			} finally {
+				// Keep the daily pass scheduled even when this run failed and will be retried.
+				ensureExpiryScheduled(new Date(now().getTime() + EXPIRY_INTERVAL_MS));
+			}
 		}
 	});
 }

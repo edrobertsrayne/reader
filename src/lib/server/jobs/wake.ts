@@ -21,8 +21,12 @@ export function ensureWakeScheduled(runAt: Date = now()): void {
 export function registerWakeJob(): void {
 	registerJob('wake_snoozed', {
 		run() {
-			wakeSnoozed();
-			ensureWakeScheduled(new Date(now().getTime() + WAKE_INTERVAL_MS));
+			try {
+				wakeSnoozed();
+			} finally {
+				// A transient failure must not end the wake loop; the queued pass keeps it alive.
+				ensureWakeScheduled(new Date(now().getTime() + WAKE_INTERVAL_MS));
+			}
 		}
 	});
 }
