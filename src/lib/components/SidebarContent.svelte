@@ -8,6 +8,7 @@
 
 	type FeedLink = {
 		id: string;
+		kind: 'rss' | 'email';
 		title: string;
 		errorCount: number;
 		lastError: string | null;
@@ -143,6 +144,9 @@
 				>
 					<FeedIcon name={feed.title} faviconUrl={feed.faviconUrl} size={16} />
 					<span class="flex-1 truncate">{feed.title}</span>
+					{#if feed.kind === 'email'}
+						<Icon name="mail" size={14} class="shrink-0 text-faint" />
+					{/if}
 					{#if feed.errorCount > 0}
 						<span
 							class="grid size-4 shrink-0 place-items-center rounded-full bg-danger text-sm font-bold text-bg"

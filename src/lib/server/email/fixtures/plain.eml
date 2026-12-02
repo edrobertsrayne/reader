@@ -1,0 +1,10 @@
+Message-ID: <plain-1@mail.example.org>
+Date: Tue, 01 Dec 2026 07:59:00 +0000
+From: Ada <ada@letters.example.org>
+To: abcdefghijklmnop@in.reader.example.com
+Subject: A plain letter
+Content-Type: text/plain; charset=utf-8
+
+First paragraph with a link https://letters.example.org/one.
+
+Second paragraph <not a tag> & more.

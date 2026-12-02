@@ -17,6 +17,7 @@
 
 	type FeedInfo = {
 		id: string;
+		kind: 'rss' | 'email';
 		title: string;
 		customTitle: string | null;
 		siteUrl: string | null;
@@ -92,7 +93,12 @@
 		if (!result) return;
 
 		const token = typeof result.undoToken === 'string' ? result.undoToken : null;
-		showUndoToast(`Unsubscribed from ${feed.customTitle ?? feed.title}`, token);
+		showUndoToast(
+			feed.kind === 'email'
+				? `Unsubscribed from ${feed.customTitle ?? feed.title}. Future email from this sender will be dropped.`
+				: `Unsubscribed from ${feed.customTitle ?? feed.title}`,
+			token
+		);
 		await goto(resolve('/(app)'));
 		await invalidateAll();
 	}
@@ -135,16 +141,20 @@
 				</DropdownMenu.Item>
 			</DropdownMenu.Group>
 
-			<DropdownMenu.Separator class="my-1 h-px bg-border" />
-			<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={openSite}>Open site</DropdownMenu.Item>
-			<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => (errorsOpen = true)}>
-				View errors
-				{#if feed.errorCount > 0}
-					<span class="ml-auto rounded-full bg-danger px-1.5 text-sm font-bold text-bg">
-						{feed.errorCount}
-					</span>
+			{#if feed.kind === 'rss' || feed.siteUrl}
+				<DropdownMenu.Separator class="my-1 h-px bg-border" />
+				<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={openSite}>Open site</DropdownMenu.Item>
+				{#if feed.kind === 'rss'}
+					<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => (errorsOpen = true)}>
+						View errors
+						{#if feed.errorCount > 0}
+							<span class="ml-auto rounded-full bg-danger px-1.5 text-sm font-bold text-bg">
+								{feed.errorCount}
+							</span>
+						{/if}
+					</DropdownMenu.Item>
 				{/if}
-			</DropdownMenu.Item>
+			{/if}
 
 			<DropdownMenu.Separator class="my-1 h-px bg-border" />
 			<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void markAllDone()}>

@@ -14,6 +14,20 @@ export const variables = defineEnvVars({
 		description: 'The app origin (base URL), e.g. `http://localhost:5173`.',
 		schema: required
 	},
+	/**
+	 * Shared secret presented by the Cloudflare Email Worker. Leaving it unset turns inbound email
+	 * off: the endpoint answers 404 and Settings hides the address.
+	 */
+	INBOUND_EMAIL_SECRET: {
+		description:
+			'Shared secret for the inbound email endpoint (`POST /api/inbound/email`). Unset disables inbound email.',
+		schema: (value) => value ?? ''
+	},
+	INBOUND_EMAIL_DOMAIN: {
+		description:
+			'Domain that receives inbound mail, e.g. `in.reader.example.com`. Shown in Settings as `<token>@<domain>`.',
+		schema: (value) => value ?? ''
+	},
 	BETTER_AUTH_SECRET: {
 		description:
 			'Secret used to sign tokens. For production use 32 characters generated with high entropy. See [Better Auth installation](https://www.better-auth.com/docs/installation).',

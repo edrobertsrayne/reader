@@ -10,6 +10,7 @@ import {
 
 const defaults = {
 	theme: 'system',
+	inboundToken: null,
 	sidebarOpen: true,
 	infoOpen: true,
 	timezone: '',

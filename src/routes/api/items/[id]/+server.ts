@@ -1,4 +1,5 @@
 import { json } from '@sveltejs/kit';
+import { hasOriginal } from '#lib/format.ts';
 import { requireApiUser } from '#lib/server/session.ts';
 import {
 	getItemById,
@@ -38,6 +39,9 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		const item = getItemById(params.id);
 		if (!item || item.userId !== user.id) {
 			return json({ message: 'Article not found' }, { status: 404 });
+		}
+		if (!hasOriginal(item.url)) {
+			return json({ message: 'There is no page to render for this item.' }, { status: 409 });
 		}
 		if (!(await tryHarderAvailable())) {
 			return json({ message: 'Try harder is not available on this server.' }, { status: 409 });

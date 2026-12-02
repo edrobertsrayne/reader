@@ -12,7 +12,7 @@
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { readingStyle } from '#lib/reading.ts';
-	import { hostname, readingTime, relativeTime } from '#lib/format.ts';
+	import { hasOriginal, hostname, readingTime, relativeTime } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -29,6 +29,8 @@
 	const failed = $derived(item.extractStatus === 'failed');
 	const pending = $derived(item.extractStatus === 'pending');
 	const hasContent = $derived(Boolean(item.content));
+	// Email items have a `mid:` URI instead of a page, so there is nothing to open.
+	const original = $derived(hasOriginal(item.url));
 	const tryingHarder = $derived(pending && hasContent);
 
 	let typography = $state<Typography>(untrack(() => data.settings.typography));
@@ -122,7 +124,7 @@
 	}
 
 	function openOriginal() {
-		window.open(item.url, '_blank', 'noopener,noreferrer');
+		if (original) window.open(item.url, '_blank', 'noopener,noreferrer');
 	}
 
 	async function runTryHarder() {
@@ -678,23 +680,25 @@
 			{/if}
 
 			<div class="grid gap-1.5">
-				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external original URL -->
-				<a
-					href={item.url}
-					target="_blank"
-					rel="noopener noreferrer external"
-					class={OUTLINE_BUTTON_CLASS}
-				>
-					Open original
-					<kbd class="ml-auto">v</kbd>
-				</a>
+				{#if original}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external original URL -->
+					<a
+						href={item.url}
+						target="_blank"
+						rel="noopener noreferrer external"
+						class={OUTLINE_BUTTON_CLASS}
+					>
+						Open original
+						<kbd class="ml-auto">v</kbd>
+					</a>
+				{/if}
 				<button type="button" class={OUTLINE_BUTTON_CLASS} onclick={() => void setRead(!read)}>
 					{read ? 'Mark unread' : 'Mark read'}
 					<kbd class="ml-auto">⇧u</kbd>
 				</button>
 			</div>
 
-			{#if hasContent && data.tryHarder}
+			{#if hasContent && data.tryHarder && original}
 				<button
 					type="button"
 					class={[OUTLINE_BUTTON_CLASS, 'mt-1.5 w-full']}
@@ -795,17 +799,19 @@
 						<dd class="text-text">{read ? 'Read' : 'Unread'}</dd>
 						<dt class="text-faint">Extractor</dt>
 						<dd class="break-all text-text">{item.content?.extractor ?? '—'}</dd>
-						<dt class="text-faint">URL</dt>
-						<dd class="break-all">
-							<a
-								href={item.url}
-								target="_blank"
-								rel="noopener noreferrer external"
-								class="text-accent hover:underline"
-							>
-								{withoutScheme(item.url)}
-							</a>
-						</dd>
+						{#if original}
+							<dt class="text-faint">URL</dt>
+							<dd class="break-all">
+								<a
+									href={item.url}
+									target="_blank"
+									rel="noopener noreferrer external"
+									class="text-accent hover:underline"
+								>
+									{withoutScheme(item.url)}
+								</a>
+							</dd>
+						{/if}
 					</dl>
 				{/if}
 			</div>
