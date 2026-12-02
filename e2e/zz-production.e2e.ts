@@ -9,6 +9,7 @@ const DB = '.tmp/prod-e2e.db';
 function buildWithoutTestHook(): string {
 	const env = { ...process.env };
 	delete env.FETCH_ALLOW_LOOPBACK;
+	delete env.TEST_CLOCK;
 
 	const result = spawnSync('npm', ['run', 'build'], {
 		env,
@@ -28,6 +29,9 @@ function assertHookAbsent(): void {
 		const content = readFileSync(path, 'utf8');
 		expect(content, `${path} still contains the loopback allow-list`).not.toContain(
 			FETCH_ALLOW_LOOPBACK
+		);
+		expect(content, `${path} still contains the test clock endpoint`).not.toContain(
+			'reader-test-clock-endpoint'
 		);
 	}
 }
@@ -58,6 +62,7 @@ test('a production build without FETCH_ALLOW_LOOPBACK refuses loopback fetches',
 
 	const env = { ...process.env };
 	delete env.FETCH_ALLOW_LOOPBACK;
+	delete env.TEST_CLOCK;
 	const server = spawn('node', ['build'], {
 		env: {
 			...env,
@@ -92,6 +97,11 @@ test('a production build without FETCH_ALLOW_LOOPBACK refuses loopback fetches',
 		await expect(dialog.getByRole('alert')).toContainText(/private and local addresses/i);
 		await expect(page.getByText('Your inbox is empty.')).toBeVisible();
 		await expect(page.getByTestId('inbox-row')).toHaveCount(0);
+
+		const clock = await page.request.post('/api/test/clock', { data: { advanceMs: 1_000 } });
+		expect(clock.status()).toBe(404);
+		const clockRead = await page.request.get('/api/test/clock');
+		expect(clockRead.status()).toBe(404);
 
 		await context.close();
 	} catch (error) {

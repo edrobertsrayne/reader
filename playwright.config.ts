@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { APP_ORIGIN, APP_PORT, FETCH_ALLOW_LOOPBACK, FIXTURE_PORT } from './e2e/ports.ts';
 
 const SERVER_ENV =
-	`FETCH_ALLOW_LOOPBACK=${FETCH_ALLOW_LOOPBACK} ORIGIN=${APP_ORIGIN} ` +
+	`FETCH_ALLOW_LOOPBACK=${FETCH_ALLOW_LOOPBACK} TEST_CLOCK=1 ORIGIN=${APP_ORIGIN} ` +
 	`DATABASE_URL=.tmp/e2e.db BETTER_AUTH_SECRET=e2e-secret-0123456789abcdef0123456789abcdef`;
 
 export default defineConfig({

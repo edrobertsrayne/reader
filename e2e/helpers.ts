@@ -87,3 +87,39 @@ export async function waitForRowStatus(
 ): Promise<void> {
 	await expect(rowFor(page, text)).toHaveAttribute('data-status', status);
 }
+
+/** Saves an article through the JSON API, bypassing the dialog. Returns its id. */
+export async function saveViaApi(page: Page, url: string): Promise<string> {
+	const response = await page.request.post('/api/items', { data: { url } });
+	expect(response.ok()).toBe(true);
+	const body = (await response.json()) as { itemId: string };
+	return body.itemId;
+}
+
+/** Saves through the API and waits until extraction gives the row its title. */
+export async function saveAndWait(page: Page, url: string, title: string): Promise<string> {
+	const id = await saveViaApi(page, url);
+	await page.goto('/');
+	await expect(rowFor(page, title)).toHaveAttribute('data-status', 'ok', { timeout: 30_000 });
+	return id;
+}
+
+/** Test build only: the server clock's current instant. */
+export async function clockNow(page: Page): Promise<Date> {
+	const response = await page.request.get('/api/test/clock');
+	expect(response.ok()).toBe(true);
+	const body = (await response.json()) as { now: string };
+	return new Date(body.now);
+}
+
+/** Test build only: moves the server clock and runs the jobs that just became due. */
+export async function advanceClock(page: Page, ms: number): Promise<void> {
+	const response = await page.request.post('/api/test/clock', { data: { advanceMs: ms } });
+	expect(response.ok()).toBe(true);
+}
+
+/** Test build only: returns the clock to real time. */
+export async function resetClock(page: Page): Promise<void> {
+	const response = await page.request.post('/api/test/clock', { data: { reset: true } });
+	expect(response.ok()).toBe(true);
+}

@@ -99,10 +99,48 @@ function send(response, status, type, body) {
 	response.end(body);
 }
 
+const TRIAGE_TITLES = [
+	'Triage One',
+	'Triage Two',
+	'Triage Three',
+	'Triage Four',
+	'Triage Five',
+	'Triage Six',
+	'Triage Seven',
+	'Triage Eight'
+];
+
 const server = createServer((request, response) => {
 	const url = new URL(request.url ?? '/', `http://127.0.0.1:${PORT}`);
 
+	const triage = url.pathname.match(/^\/triage\/(one|two|three|four|five|six|seven|eight)$/);
+	if (triage) {
+		const index = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'].indexOf(
+			triage[1]
+		);
+		return send(
+			response,
+			200,
+			'text/html; charset=utf-8',
+			page({ title: TRIAGE_TITLES[index], body: articleBody(false) })
+		);
+	}
+
 	switch (url.pathname) {
+		case '/triage/refresh':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'Triage Refresh', body: articleBody(false) })
+			);
+		case '/triage/toast':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'Triage Toast', body: articleBody(false) })
+			);
 		case '/article':
 			return send(
 				response,
