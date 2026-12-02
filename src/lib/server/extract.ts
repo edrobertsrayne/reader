@@ -77,7 +77,7 @@ export function extract(
 	extractor: string = EXTRACTOR
 ): ExtractedArticle {
 	const dom = new JSDOM(html, { url });
-	const { document, window } = dom.window;
+	const { document } = dom.window;
 
 	try {
 		// Readability drops iframes outright, so turn them into links first; the embed stays
@@ -95,12 +95,19 @@ export function extract(
 		const textContent = (article.textContent ?? '').replace(/\s+/g, ' ').trim();
 		if (!textContent) throw new ExtractionError('The article had no readable text');
 
-		const purify = createDOMPurify(window);
 		const container = document.createElement('div');
 		container.innerHTML = article.content ?? '';
 
+		const clean = sanitizeArticleHtml(container.innerHTML, document, url);
+
+		const cleanContainer = document.createElement('div');
+		cleanContainer.innerHTML = clean;
+
+		// Heading ids are assigned after sanitizing: DOMPurify drops ids that would clobber a
+		// document property (`title`, `images`, `links`, `fonts`), which used to empty the Contents
+		// tab for those headings.
 		const usedIds = new Map<string, number>();
-		for (const heading of [...container.querySelectorAll('h2, h3')]) {
+		for (const heading of [...cleanContainer.querySelectorAll('h2, h3')]) {
 			const text = heading.textContent?.trim() ?? '';
 			if (!text) continue;
 			let id = headingId(text, usedIds.size + 1);
@@ -109,38 +116,6 @@ export function extract(
 			if (count > 0) id = `${id}-${count + 1}`;
 			heading.setAttribute('id', id);
 		}
-
-		replaceIframes(container, document, url);
-
-		for (const image of [...container.querySelectorAll('img')]) {
-			image.setAttribute('referrerpolicy', 'no-referrer');
-			image.setAttribute('loading', 'lazy');
-			image.setAttribute('decoding', 'async');
-		}
-
-		const clean = purify.sanitize(container.innerHTML, {
-			FORBID_TAGS: [
-				'script',
-				'style',
-				'form',
-				'input',
-				'button',
-				'select',
-				'textarea',
-				'option',
-				'object',
-				'embed',
-				'link',
-				'meta',
-				'base'
-			],
-			FORBID_ATTR: ['style'],
-			ADD_ATTR: ['referrerpolicy', 'loading', 'decoding'],
-			KEEP_CONTENT: false
-		});
-
-		const cleanContainer = document.createElement('div');
-		cleanContainer.innerHTML = clean;
 
 		// The reader shows the lead image and byline in its own header, so drop the copies that
 		// Readability kept at the top of the article body.

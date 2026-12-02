@@ -28,7 +28,15 @@ function snapshot(row: typeof item.$inferSelect): UndoRow {
 
 type Patch = Partial<Omit<typeof item.$inferInsert, 'id' | 'userId'>>;
 
-function updateAndRecord(userId: string, ids: string[], patch: Patch): TriageResult {
+/** System actions pass `recordUndo: false` so they cannot replace the owner's one undo level. */
+export type TriageOptions = { recordUndo?: boolean };
+
+function updateAndRecord(
+	userId: string,
+	ids: string[],
+	patch: Patch,
+	options: TriageOptions = {}
+): TriageResult {
 	const at = now();
 	const result = db.transaction((tx) => {
 		const previous = tx
@@ -49,6 +57,7 @@ function updateAndRecord(userId: string, ids: string[], patch: Patch): TriageRes
 	});
 
 	if (result.changed === 0) return { undoToken: null, changed: 0 };
+	if (options.recordUndo === false) return { undoToken: null, changed: result.changed };
 
 	return {
 		undoToken: recordUndo(userId, result.previous.map(snapshot)),
@@ -56,19 +65,25 @@ function updateAndRecord(userId: string, ids: string[], patch: Patch): TriageRes
 	};
 }
 
-/** Marks items done. Step 4 passes `auto`; this step always uses `manual`. */
+/** Marks items done. Step 4 passes `auto`; auto-done is a system action with no undo entry. */
 export function markDone(
 	userId: string,
 	ids: string[],
-	reason: DoneReason = 'manual'
+	reason: DoneReason = 'manual',
+	options: TriageOptions = {}
 ): TriageResult {
 	const at = now();
-	return updateAndRecord(userId, ids, {
-		state: 'done',
-		doneReason: reason,
-		doneAt: at,
-		snoozeUntil: null
-	});
+	return updateAndRecord(
+		userId,
+		ids,
+		{
+			state: 'done',
+			doneReason: reason,
+			doneAt: at,
+			snoozeUntil: null
+		},
+		options
+	);
 }
 
 /** Moves items back to the inbox, where they look new. */

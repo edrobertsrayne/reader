@@ -24,8 +24,10 @@
 	let report = $state<Report | null>(null);
 	let importing = $state(false);
 	let fileInput: HTMLInputElement | null = $state(null);
+	let importSequence = 0;
 
 	function reset() {
+		importSequence += 1;
 		url = '';
 		error = null;
 		duplicate = null;
@@ -115,6 +117,7 @@
 		report = null;
 		importing = true;
 		pending = true;
+		const mine = ++importSequence;
 
 		try {
 			const form = new FormData();
@@ -125,10 +128,34 @@
 				return;
 			}
 
-			report = (await response.json()) as Report;
-			await invalidateAll();
+			const { jobId } = (await response.json()) as { jobId: string };
+			for (;;) {
+				const poll = await fetch(`/api/feeds/opml?jobId=${encodeURIComponent(jobId)}`);
+				if (mine !== importSequence) return;
+				if (!poll.ok) {
+					error = await readError(poll);
+					return;
+				}
+
+				const state = (await poll.json()) as {
+					status: 'queued' | 'running' | 'done' | 'failed';
+					report?: Report;
+					message?: string;
+				};
+				if (state.status === 'failed') {
+					error = state.message || 'Could not import that OPML file.';
+					return;
+				}
+				if (state.status === 'done' && state.report) {
+					report = state.report;
+					await invalidateAll();
+					return;
+				}
+
+				await new Promise((resolve) => setTimeout(resolve, 400));
+			}
 		} catch {
-			error = 'Could not import that OPML file.';
+			if (mine === importSequence) error = 'Could not import that OPML file.';
 		} finally {
 			importing = false;
 			pending = false;

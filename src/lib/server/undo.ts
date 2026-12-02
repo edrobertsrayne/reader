@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
-import { feed, item, undo, type UndoRow } from './db/schema.ts';
+import { feed, item, itemContent, undo, type UndoRow } from './db/schema.ts';
 
 /** How long an undo token stays valid. One level, replaced by every new action. */
 export const UNDO_WINDOW_MS = 8_000;
@@ -105,6 +105,7 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 
 			if (row.kind === 'deleted-item') {
 				const snapshot = row.item;
+				const content = row.content ?? null;
 				const inserted = tx
 					.insert(item)
 					.values({
@@ -145,26 +146,40 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 					.run();
 				if (inserted.changes > 0) {
 					outcome.restored += 1;
-					outcome.reextract.push(snapshot.id);
+					if (content) {
+						tx.insert(itemContent)
+							.values({
+								itemId: snapshot.id,
+								html: content.html,
+								text: content.text,
+								extractor: content.extractor,
+								extractedAt: new Date(content.extractedAt)
+							})
+							.onConflictDoNothing()
+							.run();
+					} else {
+						outcome.reextract.push(snapshot.id);
+					}
 				}
 				continue;
 			}
 
-			// Legacy snapshots (from before feeds) have no discriminant.
-			const changed = tx
-				.update(item)
-				.set({
-					state: row.state,
-					snoozeUntil: row.snoozeUntil === null ? null : new Date(row.snoozeUntil),
-					doneReason: row.doneReason,
-					doneAt: row.doneAt === null ? null : new Date(row.doneAt),
-					enteredInboxAt: new Date(row.enteredInboxAt),
-					pinned: row.pinned,
-					updatedAt: at
-				})
-				.where(and(eq(item.id, row.id), eq(item.userId, userId)))
-				.run();
-			outcome.restored += changed.changes;
+			if (row.kind === 'item') {
+				const changed = tx
+					.update(item)
+					.set({
+						state: row.state,
+						snoozeUntil: row.snoozeUntil === null ? null : new Date(row.snoozeUntil),
+						doneReason: row.doneReason,
+						doneAt: row.doneAt === null ? null : new Date(row.doneAt),
+						enteredInboxAt: new Date(row.enteredInboxAt),
+						pinned: row.pinned,
+						updatedAt: at
+					})
+					.where(and(eq(item.id, row.id), eq(item.userId, userId)))
+					.run();
+				outcome.restored += changed.changes;
+			}
 		}
 
 		tx.delete(undo).where(eq(undo.userId, userId)).run();

@@ -1,14 +1,14 @@
 import { json } from '@sveltejs/kit';
-import { FeedError } from '#lib/server/feeds/errors.ts';
 import { mapOpml } from '#lib/server/feeds/parse.ts';
-import { displayTitle, subscribeToFeed } from '#lib/server/feeds/store.ts';
+import { enqueueOpmlImport, getOpmlImportStatus } from '#lib/server/jobs/opml.ts';
+import { requireApiUser } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
 
 const MAX_OPML_BYTES = 2 * 1024 * 1024;
 const MAX_FEEDS = 200;
 
-export const POST: RequestHandler = async ({ locals, request }) => {
-	if (!locals.user) return json({ message: 'Unauthorized' }, { status: 401 });
+export const POST: RequestHandler = async ({ request }) => {
+	const user = requireApiUser();
 
 	let form: FormData;
 	try {
@@ -30,26 +30,17 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		return json({ message: `That file has more than ${MAX_FEEDS} feeds.` }, { status: 400 });
 	}
 
-	const imported: string[] = [];
-	const duplicates: string[] = [];
-	const failures: Array<{ url: string; message: string }> = [];
+	const jobId = enqueueOpmlImport(user.id, feeds);
+	return json({ jobId }, { status: 202 });
+};
 
-	for (const candidate of feeds) {
-		try {
-			const result = await subscribeToFeed(locals.user.id, candidate.url);
-			if (result.status === 'duplicate') {
-				duplicates.push(displayTitle(result.feed) || candidate.title || candidate.url);
-			} else {
-				imported.push(displayTitle(result.feed) || candidate.title || candidate.url);
-			}
-		} catch (error) {
-			if (error instanceof FeedError) {
-				failures.push({ url: candidate.url, message: error.message });
-			} else {
-				failures.push({ url: candidate.url, message: 'Could not subscribe to that feed.' });
-			}
-		}
-	}
+export const GET: RequestHandler = ({ url }) => {
+	const user = requireApiUser();
+	const jobId = url.searchParams.get('jobId') ?? '';
+	if (!jobId) return json({ message: 'Expected an import id' }, { status: 400 });
 
-	return json({ imported, duplicates, failures });
+	const status = getOpmlImportStatus(user.id, jobId);
+	if (!status) return json({ message: 'That import was not found.' }, { status: 404 });
+
+	return json(status);
 };

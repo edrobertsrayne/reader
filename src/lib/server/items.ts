@@ -101,6 +101,34 @@ export function getItemById(id: string): Item | null {
 	return db.select().from(item).where(eq(item.id, id)).get() ?? null;
 }
 
+/** Finds the row that owns a normalized URL, used before a feed entry's canonical is applied. */
+export function findItemByNormalizedUrl(userId: string, normalizedUrl: string): Item | null {
+	return (
+		db
+			.select()
+			.from(item)
+			.where(and(eq(item.userId, userId), eq(item.normalizedUrl, normalizedUrl)))
+			.get() ?? null
+	);
+}
+
+/** Deletes one item and its content; snapshots that reference it keep their serialized data. */
+export function deleteItemById(itemId: string): void {
+	db.delete(item).where(eq(item.id, itemId)).run();
+}
+
+/** Skips a feed entry on later polls once its page canonical matched an existing item. */
+export function rememberFeedEntry(
+	feedId: string,
+	guid: string | null,
+	normalizedUrl: string
+): void {
+	db.insert(feedSeen)
+		.values({ feedId, guid, normalizedUrl, createdAt: now() })
+		.onConflictDoNothing()
+		.run();
+}
+
 /** The inbox row after `afterId` in list order, used when the reader finishes an article. */
 export function nextInboxItem(userId: string, afterId: string): Item | null {
 	const current = db
@@ -358,7 +386,7 @@ export function markExtractFailed(itemId: string, message: string): void {
 /** Marks an item as being re-rendered by "Try harder"; the reader polls while it is pending. */
 export function markTryHarderPending(itemId: string): void {
 	db.update(item)
-		.set({ extractStatus: 'pending', extractError: null, updatedAt: new Date() })
+		.set({ extractStatus: 'pending', extractError: null, updatedAt: now() })
 		.where(eq(item.id, itemId))
 		.run();
 }
@@ -366,7 +394,7 @@ export function markTryHarderPending(itemId: string): void {
 /** "Try harder" finished without a better result, so the existing content stays untouched. */
 export function markTryHarderFinished(itemId: string): void {
 	db.update(item)
-		.set({ extractStatus: 'ok', extractError: null, updatedAt: new Date() })
+		.set({ extractStatus: 'ok', extractError: null, updatedAt: now() })
 		.where(eq(item.id, itemId))
 		.run();
 }
@@ -377,7 +405,7 @@ export function markTryHarderFailed(itemId: string, message: string): void {
 		.set({
 			extractStatus: 'ok',
 			extractError: `Try harder failed: ${message}`,
-			updatedAt: new Date()
+			updatedAt: now()
 		})
 		.where(eq(item.id, itemId))
 		.run();
