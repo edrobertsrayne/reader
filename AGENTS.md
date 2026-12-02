@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for agents working in this repo. The product spec is in `docs/SPEC.md`; read it first.
+Guidance for agents working in this repo. Read `README.md` first for the product overview.
 
 ## Commands
 
