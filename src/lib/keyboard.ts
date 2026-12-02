@@ -37,7 +37,22 @@ function run(matching: Set<ShortcutHandler>, event: KeyboardEvent) {
 	for (const handler of matching) handler();
 }
 
+/** `mod+<key>` is Ctrl or Cmd. It works inside text fields too, since typing never uses it. */
+function onModKeydown(event: KeyboardEvent): boolean {
+	if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false;
+	if (event.ctrlKey && event.metaKey) return false;
+
+	const matching = handlers.get(`mod+${event.key.toLowerCase()}`);
+	if (!matching) return false;
+
+	clearPending();
+	run(matching, event);
+	return true;
+}
+
 function onKeydown(event: KeyboardEvent) {
+	if (event.isComposing) return;
+	if (onModKeydown(event)) return;
 	if (event.ctrlKey || event.metaKey || event.altKey) return;
 	if (event.isComposing) return;
 	if (isEditable(event.target)) return;
@@ -75,7 +90,7 @@ function install() {
 	window.addEventListener('keydown', onKeydown);
 }
 
-/** Registers a global shortcut, or a space-separated sequence such as `g i`. */
+/** Registers a global shortcut, a space-separated sequence such as `g i`, or `mod+k` (Ctrl/Cmd). */
 export function registerShortcut(key: string, handler: ShortcutHandler): () => void {
 	install();
 

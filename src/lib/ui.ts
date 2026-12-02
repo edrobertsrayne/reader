@@ -47,3 +47,10 @@ export const BADGE_CLASS =
 /** One option in a segmented control (the Aa popover, the info rail tabs). */
 export const SEGMENT_CLASS =
 	'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-base font-medium';
+
+/** Command palette: search field, group heading and result row. */
+export const COMMAND_INPUT_CLASS =
+	'h-8 w-full bg-transparent text-base text-text placeholder:text-faint focus:ring-0 focus:outline-none';
+export const COMMAND_GROUP_CLASS = 'section-label px-2 pt-2 pb-1';
+export const COMMAND_ITEM_CLASS =
+	'flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-base text-text outline-none select-none data-selected:bg-hover';

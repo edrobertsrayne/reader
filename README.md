@@ -15,7 +15,7 @@ Self-hosted, single-user read-it-later app, inspired by Readwise Reader and Inbo
 
 ### Shortcuts
 
-`j`/`k` move, `o`/`Enter` open, `u`/`Esc` back, `e` done and next, `z` undo, `b` snooze, `p` pin, `x` select, `shift+u` mark unread, `v` open original, `/` search, `a` save article, `shift+a` add feed, `g i|s|d|p|a` go to inbox/saved/done/pinned/all, `[` sidebar, `]` info rail, `t` theme, `?` help.
+`j`/`k` move, `o`/`Enter` open, `u`/`Esc` back, `e` done and next, `z` undo, `b` snooze, `p` pin, `x` select, `shift+u` mark unread, `v` open original, `ctrl+k`/`cmd+k` command palette, `/` search, `a` save article, `shift+a` add feed, `g i|s|d|p|a` go to inbox/saved/done/pinned/all, `[` sidebar, `]` info rail, `t` theme, `?` help.
 
 ## Stack
 

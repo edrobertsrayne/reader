@@ -11,6 +11,7 @@
 	import { authClient } from '#lib/auth-client.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import { toggleTheme } from '#lib/theme.ts';
+	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
 	import AddFeedDialog from '#lib/components/AddFeedDialog.svelte';
 	import type { LayoutProps } from './$types';
@@ -22,6 +23,7 @@
 	let addFeedOpen = $state(false);
 	let drawerOpen = $state(false);
 	let helpOpen = $state(false);
+	let paletteOpen = $state(false);
 
 	const titles: Record<string, string> = {
 		'/': 'Inbox',
@@ -107,6 +109,19 @@
 <SaveDialog bind:open={saveOpen} />
 <AddFeedDialog bind:open={addFeedOpen} />
 <GlobalShortcuts bind:helpOpen />
+<CommandPalette
+	bind:open={paletteOpen}
+	feeds={data.feeds}
+	onSave={openSave}
+	onAddFeed={openAddFeed}
+	onHelp={() => (helpOpen = true)}
+	onToggleTheme={() => void saveSettings({ theme: toggleTheme() })}
+	onToggleSidebar={() => {
+		if (window.matchMedia('(max-width: 767px)').matches) drawerOpen = !drawerOpen;
+		else toggleSidebar();
+	}}
+	onSignOut={signOut}
+/>
 
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
 	<aside
@@ -157,6 +172,15 @@
 			</button>
 			<h1 class="text-md font-semibold tracking-tight">{title}</h1>
 			<span class="flex-1"></span>
+			<button
+				type="button"
+				class={ICON_BUTTON_CLASS}
+				aria-label="Command palette"
+				title="Command palette (Ctrl+K)"
+				onclick={() => (paletteOpen = true)}
+			>
+				<Icon name="search" size={16} />
+			</button>
 			<button
 				type="button"
 				class={ICON_BUTTON_CLASS}
