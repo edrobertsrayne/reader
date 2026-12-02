@@ -71,7 +71,11 @@ function headingId(text: string, index: number): string {
  * The one extractor: Readability on jsdom, then DOMPurify. Scripts, styles, forms and event
  * handlers are removed, iframes become links, and images stop sending a referrer.
  */
-export function extract(url: string, html: string): ExtractedArticle {
+export function extract(
+	url: string,
+	html: string,
+	extractor: string = EXTRACTOR
+): ExtractedArticle {
 	const dom = new JSDOM(html, { url });
 	const { document, window } = dom.window;
 
@@ -185,7 +189,7 @@ export function extract(url: string, html: string): ExtractedArticle {
 			contentHtml: cleanContainer.innerHTML,
 			text: textContent,
 			wordCount: words.length,
-			extractor: EXTRACTOR,
+			extractor,
 			publishedAt: timestamp(article.publishedTime)
 		};
 	} finally {

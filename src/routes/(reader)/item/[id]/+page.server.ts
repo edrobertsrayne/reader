@@ -1,16 +1,18 @@
 import { error } from '@sveltejs/kit';
 import { headingsFromHtml } from '#lib/headings.ts';
 import { getReaderItem } from '#lib/server/items.ts';
+import { tryHarderAvailable } from '#lib/server/playwright.ts';
 import { requireUser } from '#lib/server/session.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ params }) => {
+export const load: PageServerLoad = async ({ params }) => {
 	const user = requireUser();
 	const item = getReaderItem(user.id, params.id);
 	if (!item) error(404, 'Article not found');
 
 	return {
 		item,
-		headings: item.content ? headingsFromHtml(item.content.html) : []
+		headings: item.content ? headingsFromHtml(item.content.html) : [],
+		tryHarder: await tryHarderAvailable()
 	};
 };
