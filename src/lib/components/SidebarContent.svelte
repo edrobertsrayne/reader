@@ -115,6 +115,19 @@
 
 	<div class="mt-auto border-t border-border p-2">
 		<a
+			href={resolve('/(app)/bookmarklet')}
+			onclick={onNavigate}
+			aria-current={page.url.pathname === '/bookmarklet' ? 'page' : undefined}
+			class={[
+				'flex h-8 items-center gap-2 rounded-md text-[12px] text-muted hover:bg-hover hover:text-text',
+				collapsed && 'justify-center px-0'
+			]}
+			title={collapsed ? 'Bookmarklet' : 'Save from anywhere'}
+		>
+			<Icon name="bookmark" size={15} class="shrink-0" />
+			{#if !collapsed}<span>Bookmarklet</span>{/if}
+		</a>
+		<a
 			href={resolve('/(app)/settings')}
 			onclick={onNavigate}
 			aria-current={page.url.pathname === '/settings' ? 'page' : undefined}

@@ -269,7 +269,7 @@ test('v opens the original page in a new tab', async ({ page }) => {
 	await opened.close();
 });
 
-test('a failed extraction stays in the inbox with Open original and no Try harder', async ({
+test('a failed extraction stays in the inbox with Open original and Try harder', async ({
 	page
 }) => {
 	await saveArticle(page, `${FIXTURE_ORIGIN}/error`);
@@ -284,7 +284,7 @@ test('a failed extraction stays in the inbox with Open original and no Try harde
 		'href',
 		`${FIXTURE_ORIGIN}/error`
 	);
-	await expect(page.getByText(/try harder/i)).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Try harder' })).toBeVisible();
 });
 
 test('the CSP allows self scripts, any image origin and no frames', async ({ page }) => {

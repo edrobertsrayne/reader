@@ -1,6 +1,6 @@
 import { chooseCanonicalUrl, normalizeUrl } from '#lib/url.ts';
 import { looksLikeFeed } from './feed-detect.ts';
-import { findCanonicalLink } from './html-meta.ts';
+import { findCanonicalLink, findPageTitle } from './html-meta.ts';
 import { upsertSavedItem } from './items.ts';
 import { enqueueExtraction } from './jobs/extract.ts';
 import {
@@ -20,6 +20,8 @@ export class SaveError extends Error {
 export type SaveOutcome = {
 	itemId: string;
 	created: boolean;
+	/** Best title known at save time: the stored one, or the page's `<title>` from the probe. */
+	title: string | null;
 };
 
 function originalUrl(input: string, normalized: string): string {
@@ -45,6 +47,7 @@ export async function saveArticle(userId: string, input: string): Promise<SaveOu
 	}
 
 	let canonical: string | null = null;
+	let pageTitle: string | null = null;
 
 	try {
 		const page = await fetchPage(normalized, {
@@ -57,6 +60,7 @@ export async function saveArticle(userId: string, input: string): Promise<SaveOu
 		}
 		if (page.status >= 200 && page.status < 300) {
 			canonical = findCanonicalLink(page.body, page.finalUrl.href);
+			pageTitle = findPageTitle(page.body);
 		}
 	} catch (error) {
 		if (error instanceof SaveError) throw error;
@@ -78,5 +82,9 @@ export async function saveArticle(userId: string, input: string): Promise<SaveOu
 	const saved = upsertSavedItem(userId, originalUrl(input, normalized), itemUrl);
 	enqueueExtraction(saved.item.id);
 
-	return { itemId: saved.item.id, created: saved.created };
+	return {
+		itemId: saved.item.id,
+		created: saved.created,
+		title: saved.item.title || pageTitle
+	};
 }

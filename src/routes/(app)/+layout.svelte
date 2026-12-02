@@ -26,6 +26,7 @@
 		'/done': 'Done',
 		'/pinned': 'Pinned',
 		'/all': 'All',
+		'/bookmarklet': 'Bookmarklet',
 		'/settings': 'Settings'
 	};
 	const title = $derived(titles[page.url.pathname] ?? 'reader');

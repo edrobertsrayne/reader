@@ -20,6 +20,8 @@ export default defineConfig({
 					// The ticket allows images from any origin; `*` is valid CSP but not in Kit's type.
 					'img-src': ['*', 'data:'] as never,
 					'frame-src': ['none'],
+					// The save popup is a page, never an embeddable frame.
+					'frame-ancestors': ['none'],
 					// Bits UI positions floating content with inline styles.
 					'style-src-attr': ['unsafe-inline']
 				}

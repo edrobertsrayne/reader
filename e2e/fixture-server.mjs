@@ -2,6 +2,9 @@ import { createServer } from 'node:http';
 
 const PORT = Number(process.env.FIXTURE_PORT ?? 4310);
 const PRIVATE_PORT = PORT + 1;
+let privateHits = 0;
+let renderPrivateAttempts = 0;
+let renderImageHits = 0;
 
 const IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#3d5a80"/><circle cx="320" cy="180" r="90" fill="#93abc9"/></svg>`;
 
@@ -68,6 +71,41 @@ function unsafeBody() {
 ${filler}
 `;
 }
+
+/**
+ * A page with no readable text until JavaScript runs. The ordinary extractor must fail on it;
+ * the Playwright renderer fills `#app` and must recover it.
+ * @param {string} title
+ * @param {string} script
+ */
+function jsOnlyPage(title, script) {
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${title}</title>
+</head>
+<body>
+<div id="app"></div>
+<script>${script}</script>
+</body>
+</html>`;
+}
+
+const renderedArticle = `
+<main><article>
+<h1>A Rendered Article</h1>
+<p>This article only exists after JavaScript runs. The server sends an empty shell, so the ordinary extractor has nothing to read and gives up.</p>
+${filler}
+</article></main>`;
+
+const privateRequestArticle = `
+<main><article>
+<h1>A Private Request Article</h1>
+<img src="/__render-image.svg" alt="A render-only image" width="64" height="36">
+<p>This page tried to reach a private address while it rendered, and the content still arrived afterwards.</p>
+${filler}
+</article></main>`;
 
 const feed = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
@@ -147,6 +185,63 @@ const server = createServer((request, response) => {
 				200,
 				'text/html; charset=utf-8',
 				page({ title: 'The Quiet Web', body: articleBody() })
+			);
+		case '/bookmarked':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'A Bookmarked Page', body: articleBody(false) })
+			);
+		case '/bookmarked-login':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				page({ title: 'A Bookmarked Login Page', body: articleBody(false) })
+			);
+		case '/rendered':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				jsOnlyPage(
+					'A Rendered Article',
+					`setTimeout(() => { document.getElementById('app').innerHTML = ${JSON.stringify(renderedArticle)}; }, 250);`
+				)
+			);
+		case '/render-private':
+			return send(
+				response,
+				200,
+				'text/html; charset=utf-8',
+				jsOnlyPage(
+					'A Private Request Article',
+					`fetch('/__render-private-attempted').catch(() => {});fetch('/__redirect-private').catch(() => {});fetch('http://127.0.0.1:${PRIVATE_PORT}/secret').catch(() => {});setTimeout(() => { document.getElementById('app').innerHTML = ${JSON.stringify(privateRequestArticle)}; }, 300);`
+				)
+			);
+		case '/__redirect-private':
+			response.writeHead(302, { location: `http://127.0.0.1:${PRIVATE_PORT}/redirected` });
+			response.end();
+			return;
+		case '/__render-private-attempted':
+			renderPrivateAttempts += 1;
+			return send(response, 200, 'text/plain', 'attempted');
+		case '/__render-image.svg':
+			// Only the headless renderer identifies as reader/0.1; the test browser loading the
+			// resulting article must not count as a renderer request.
+			if ((request.headers['user-agent'] ?? '').includes('reader/0.1')) renderImageHits += 1;
+			return send(response, 200, 'image/svg+xml', IMAGE);
+		case '/__private-hits':
+			return send(
+				response,
+				200,
+				'application/json',
+				JSON.stringify({
+					hits: privateHits,
+					attempts: renderPrivateAttempts,
+					images: renderImageHits
+				})
 			);
 		case '/second':
 			return send(
@@ -229,3 +324,14 @@ const server = createServer((request, response) => {
 server.listen(PORT, '127.0.0.1', () => {
 	console.log(`fixture server listening on http://127.0.0.1:${PORT}`);
 });
+
+// Stands in for the app's private network. A browser-rendered fixture fetches it; the count lets
+// the end-to-end test prove the request never left Chromium. The normal fetch path already
+// refuses this origin before connecting, so this listener only sees leaks.
+const privateServer = createServer((_request, response) => {
+	privateHits += 1;
+	response.writeHead(200, { 'content-type': 'text/plain' });
+	response.end('private');
+});
+
+privateServer.listen(PRIVATE_PORT, '127.0.0.1');
