@@ -25,14 +25,14 @@
 		height={size}
 		loading="lazy"
 		decoding="async"
-		class={['shrink-0 rounded-[4px] object-cover', className]}
+		class={['shrink-0 rounded-sm object-cover', className]}
 		style:width={`${size}px`}
 		style:height={`${size}px`}
 		onerror={() => (failedUrl = faviconUrl)}
 	/>
 {:else}
 	<span
-		class={['grid shrink-0 place-items-center rounded-[4px] font-bold text-bg', className]}
+		class={['grid shrink-0 place-items-center rounded-sm font-bold text-bg', className]}
 		style:width={`${size}px`}
 		style:height={`${size}px`}
 		style:background-color={`var(--feed-icon-${tone})`}

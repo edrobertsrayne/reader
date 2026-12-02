@@ -1,4 +1,11 @@
 <script lang="ts">
+	import {
+		ALERT_CLASS,
+		GHOST_BUTTON_CLASS,
+		ICON_BUTTON_CLASS,
+		OUTLINE_BUTTON_CLASS,
+		SEGMENT_CLASS
+	} from '#lib/ui.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -8,6 +15,7 @@
 	import { hostname, readingTime, relativeTime } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import Logo from '#lib/components/Logo.svelte';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
 	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
@@ -300,16 +308,16 @@
 		<div class="flex h-[52px] items-center gap-2 px-2">
 			<button
 				type="button"
-				class="grid size-8 shrink-0 place-items-center rounded-md text-[17px] text-accent hover:bg-hover focus:outline-none"
+				class={ICON_BUTTON_CLASS}
 				aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
 				title="Sidebar ([)"
 				onclick={() => (sidebarOpen = !sidebarOpen)}
 			>
-				◐
+				<Logo />
 			</button>
 			{#if sidebarOpen}
-				<span class="flex-1 truncate text-[13px] font-semibold tracking-tight">reader</span>
-				<Icon name="panel-left" size={15} class="text-muted" />
+				<span class="flex-1 truncate text-base font-semibold tracking-tight">reader</span>
+				<Icon name="panel-left" size={16} class="text-muted" />
 			{/if}
 		</div>
 
@@ -317,7 +325,7 @@
 			<a
 				href={resolve('/(app)')}
 				class={[
-					'flex h-8 items-center gap-2 rounded-md text-[13px] text-muted hover:bg-hover hover:text-text',
+					'flex h-8 items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text',
 					sidebarOpen ? 'px-2' : 'justify-center'
 				]}
 				title="Back to inbox (u)"
@@ -332,7 +340,7 @@
 		</nav>
 
 		{#if sidebarOpen}
-			<p class="mt-auto px-4 pb-4 text-[11px] leading-relaxed text-faint">
+			<p class="mt-auto px-4 pb-4 text-sm leading-relaxed text-faint">
 				<kbd>[</kbd> collapses this rail · <kbd>]</kbd> toggles the info rail
 			</p>
 		{/if}
@@ -349,22 +357,22 @@
 		<header class="absolute inset-x-0 top-0 z-10 flex h-[52px] items-center gap-1 px-2">
 			<button
 				type="button"
-				class="flex h-[30px] items-center gap-1.5 rounded-[7px] px-2 text-[12px] text-muted hover:bg-hover hover:text-text focus:outline-none"
+				class={GHOST_BUTTON_CLASS}
 				title="Back to inbox (u)"
 				onclick={backToInbox}
 			>
-				<Icon name="back" size={15} />
+				<Icon name="back" size={16} />
 				<span class="hidden sm:inline">Inbox</span>
 			</button>
 
 			<button
 				type="button"
-				class="grid size-[30px] place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-text focus:outline-none max-md:grid"
+				class={ICON_BUTTON_CLASS}
 				aria-label="Toggle sidebar"
 				title="Sidebar ([)"
 				onclick={() => (sidebarOpen = !sidebarOpen)}
 			>
-				<Icon name="panel-left" size={15} />
+				<Icon name="panel-left" size={16} />
 			</button>
 
 			<span class="flex-1"></span>
@@ -372,50 +380,47 @@
 			<div class="flex items-center gap-0.5">
 				<button
 					type="button"
-					class="grid size-[30px] place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-text focus:outline-none"
+					class={ICON_BUTTON_CLASS}
 					aria-label="Mark done"
 					title="Done and next (e)"
 					data-testid="reader-done"
 					onclick={() => void markDoneAndNext()}
 				>
-					<Icon name="check" size={15} />
+					<Icon name="check" size={16} />
 				</button>
 
 				<SnoozeMenu
 					id="reader-snooze"
 					onselect={(at: Date) => void snoozeItem(at)}
-					class="grid size-[30px] place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-text focus:outline-none"
+					class={ICON_BUTTON_CLASS}
 					ariaLabel="Snooze"
 					title="Snooze (b)"
 				>
-					<Icon name="clock" size={15} />
+					<Icon name="clock" size={16} />
 				</SnoozeMenu>
 
 				<button
 					type="button"
-					class={[
-						'grid size-[30px] place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-text focus:outline-none',
-						item.pinned && 'bg-hover text-accent'
-					]}
+					class={[ICON_BUTTON_CLASS, item.pinned && 'bg-hover text-accent']}
 					aria-label={item.pinned ? 'Unpin' : 'Pin'}
 					aria-pressed={item.pinned}
 					title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
 					data-testid="reader-pin"
 					onclick={() => void togglePin()}
 				>
-					<Icon name="pin" size={15} />
+					<Icon name="pin" size={16} />
 				</button>
 			</div>
 
 			<span
-				class="hidden px-2 text-[12px] text-faint tabular-nums sm:inline"
+				class="hidden px-2 text-sm text-faint tabular-nums sm:inline"
 				aria-label="Reading progress"
 			>
 				{Math.round(progress * 100)}%
 			</span>
 
 			{#if tryingHarder}
-				<span class="px-2 text-[11px] text-muted" data-testid="try-harder-pending">
+				<span class="px-2 text-sm text-muted" data-testid="try-harder-pending">
 					Trying harder…
 				</span>
 			{/if}
@@ -426,16 +431,13 @@
 
 			<button
 				type="button"
-				class={[
-					'grid size-[30px] place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-text focus:outline-none',
-					infoOpen && 'bg-hover text-text'
-				]}
+				class={[ICON_BUTTON_CLASS, infoOpen && 'bg-hover text-text']}
 				aria-label="Toggle info panel"
 				aria-pressed={infoOpen}
 				title="Info panel (])"
 				onclick={toggleInfo}
 			>
-				<Icon name="info" size={15} />
+				<Icon name="info" size={16} />
 			</button>
 		</header>
 
@@ -449,8 +451,8 @@
 				<div
 					class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
 				>
-					<p class="text-[16px] font-semibold">We couldn't extract this article</p>
-					<p class="mt-2 max-w-[380px] text-[13px] leading-relaxed text-muted">
+					<p class="text-lg font-semibold">We couldn't extract this article</p>
+					<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
 						{item.extractError ||
 							'The page may be a video, a login wall, or an unsupported format. Your save is safe.'}
 					</p>
@@ -459,7 +461,7 @@
 							<button
 								type="button"
 								data-testid="try-harder"
-								class="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-60"
+								class={OUTLINE_BUTTON_CLASS}
 								onclick={runTryHarder}
 							>
 								<Icon name="wand" size={14} />
@@ -470,7 +472,7 @@
 							href={item.url}
 							target="_blank"
 							rel="noopener noreferrer external"
-							class="inline-flex h-8 items-center gap-2 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none"
+							class={OUTLINE_BUTTON_CLASS}
 						>
 							<Icon name="external" size={14} />
 							Open original
@@ -481,15 +483,15 @@
 				<div
 					class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
 				>
-					<p class="text-[16px] font-semibold">Extracting this article…</p>
-					<p class="mt-2 max-w-[380px] text-[13px] leading-relaxed text-muted">
+					<p class="text-lg font-semibold">Extracting this article…</p>
+					<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
 						It will appear here as soon as the page has been read and cleaned up.
 					</p>
 					<a
 						href={item.url}
 						target="_blank"
 						rel="noopener noreferrer external"
-						class="mt-5 inline-flex h-8 items-center gap-2 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none"
+						class={[OUTLINE_BUTTON_CLASS, 'mt-5']}
 					>
 						<Icon name="external" size={14} />
 						Open original
@@ -543,28 +545,28 @@
 		class={[
 			'shrink-0 overflow-hidden bg-side transition-[width] duration-200',
 			infoVisible
-				? 'w-[280px] border-l border-border max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:h-[62dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-l-0'
+				? 'w-[280px] border-l border-border max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:h-[62dvh] max-md:w-full max-md:rounded-t-lg max-md:border-t max-md:border-l-0'
 				: 'w-0 border-l-0 max-md:hidden'
 		]}
 		data-testid="info-panel"
 	>
 		<div class="flex h-full w-[280px] flex-col p-3.5 max-md:w-full">
 			<div class="mb-2 flex items-center justify-between md:hidden">
-				<span class="text-[12px] font-medium text-text">Info</span>
+				<span class="text-base font-medium text-text">Info</span>
 				<button
 					type="button"
-					class="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none"
+					class={ICON_BUTTON_CLASS}
 					aria-label="Close info panel"
 					onclick={() => (infoSheetOpen = false)}
 				>
-					<Icon name="close" size={14} />
+					<Icon name="close" size={16} />
 				</button>
 			</div>
 
 			{#if item.state === 'done'}
 				<button
 					type="button"
-					class="mb-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-bg px-2 text-[12px] font-medium text-text hover:border-muted focus:outline-none"
+					class={[OUTLINE_BUTTON_CLASS, 'mb-2 w-full']}
 					onclick={() => void moveToInbox()}
 				>
 					<Icon name="inbox" size={14} />
@@ -572,22 +574,18 @@
 				</button>
 			{/if}
 
-			<div class="grid grid-cols-2 gap-1.5">
+			<div class="grid gap-1.5">
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external original URL -->
 				<a
 					href={item.url}
 					target="_blank"
 					rel="noopener noreferrer external"
-					class="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-bg px-2 text-[12px] font-medium text-text hover:border-muted focus:outline-none"
+					class={OUTLINE_BUTTON_CLASS}
 				>
 					Open original
 					<kbd class="ml-auto">v</kbd>
 				</a>
-				<button
-					type="button"
-					class="flex h-8 items-center gap-1.5 rounded-lg border border-border bg-bg px-2 text-[12px] font-medium text-text hover:border-muted focus:outline-none"
-					onclick={() => void setRead(!read)}
-				>
+				<button type="button" class={OUTLINE_BUTTON_CLASS} onclick={() => void setRead(!read)}>
 					{read ? 'Mark unread' : 'Mark read'}
 					<kbd class="ml-auto">⇧u</kbd>
 				</button>
@@ -596,7 +594,7 @@
 			{#if hasContent && data.tryHarder}
 				<button
 					type="button"
-					class="mt-1.5 flex h-8 w-full items-center gap-1.5 rounded-lg border border-border bg-bg px-2 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-60"
+					class={[OUTLINE_BUTTON_CLASS, 'mt-1.5 w-full']}
 					disabled={pending}
 					onclick={runTryHarder}
 				>
@@ -607,21 +605,19 @@
 
 			{#if hasContent}
 				<div class="mx-0.5 my-4">
-					<div class="mb-1.5 flex justify-between text-[12px] text-muted tabular-nums">
+					<div class="mb-1.5 flex justify-between text-sm text-muted tabular-nums">
 						<span>Reading progress</span>
 						<span>{Math.round(progress * 100)}%</span>
 					</div>
-					<span class="block h-1 rounded bg-border">
-						<span class="block h-full rounded bg-accent" style:width={`${progress * 100}%`}></span>
+					<span class="block h-1 rounded-sm bg-border">
+						<span class="block h-full rounded-sm bg-accent" style:width={`${progress * 100}%`}
+						></span>
 					</span>
 				</div>
 			{/if}
 
 			{#if item.extractError && item.extractStatus === 'ok'}
-				<p
-					class="mb-3 rounded-md border border-accent/40 bg-accent/5 px-2.5 py-2 text-[11.5px] leading-relaxed text-accent"
-					role="alert"
-				>
+				<p class={[ALERT_CLASS, 'mb-3']} role="alert">
 					{item.extractError}
 				</p>
 			{/if}
@@ -633,12 +629,12 @@
 						role="tab"
 						aria-selected={activeTab === 'contents'}
 						class={[
-							'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[12px] font-medium',
+							SEGMENT_CLASS,
 							activeTab === 'contents' ? 'bg-bg text-text shadow-sm' : 'text-muted'
 						]}
 						onclick={() => (tab = 'contents')}
 					>
-						<Icon name="list" size={13} />
+						<Icon name="list" size={14} />
 						Contents
 					</button>
 				{/if}
@@ -646,13 +642,10 @@
 					type="button"
 					role="tab"
 					aria-selected={activeTab === 'info'}
-					class={[
-						'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[12px] font-medium',
-						activeTab === 'info' ? 'bg-bg text-text shadow-sm' : 'text-muted'
-					]}
+					class={[SEGMENT_CLASS, activeTab === 'info' ? 'bg-bg text-text shadow-sm' : 'text-muted']}
 					onclick={() => (tab = 'info')}
 				>
-					<Icon name="info" size={13} />
+					<Icon name="info" size={14} />
 					Info
 				</button>
 			</div>
@@ -665,7 +658,7 @@
 								<button
 									type="button"
 									class={[
-										'w-full border-l-2 py-[7px] pr-2 text-left text-[12.5px]',
+										'w-full border-l-2 py-[7px] pr-2 text-left text-base',
 										heading.level === 3 ? 'pl-6' : 'pl-2.5',
 										activeHeading === heading.id
 											? 'border-accent font-medium text-text'
@@ -679,7 +672,7 @@
 						{/each}
 					</ol>
 				{:else}
-					<dl class="grid grid-cols-[76px_1fr] gap-x-2 gap-y-2.5 px-0.5 text-[12.5px]">
+					<dl class="grid grid-cols-[76px_1fr] gap-x-2 gap-y-2.5 px-0.5 text-base">
 						<dt class="text-faint">Source</dt>
 						<dd class="break-words text-text">
 							{item.sourceName || item.siteName || hostname(item.url)}
@@ -714,7 +707,7 @@
 				{/if}
 			</div>
 
-			<p class="mt-auto flex items-center gap-1 pt-4 text-[11.5px] text-faint">
+			<p class="mt-auto flex items-center gap-1 pt-4 text-sm text-faint">
 				<kbd>[</kbd> sidebar · <kbd>]</kbd> this panel
 			</p>
 		</div>

@@ -12,6 +12,19 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+	/*
+	 * Type scale: a minor third (1.2) from a 13px base. Every UI size is a step on this scale;
+	 * change the ratio or base here, not in components. Article body text is separate and follows
+	 * the Aa settings (see article.css).
+	 */
+	--type-base: 13px;
+	--type-ratio: 1.2;
+	--step--1: calc(var(--type-base) / var(--type-ratio)); /* 10.8px: meta, labels, badges, kbd */
+	--step-0: var(--type-base); /* 13px: all UI text and controls */
+	--step-1: calc(var(--step-0) * var(--type-ratio)); /* 15.6px: item and dialog titles */
+	--step-2: calc(var(--step-1) * var(--type-ratio)); /* 18.7px: page headings */
+	--step-3: calc(var(--step-2) * var(--type-ratio)); /* 22.5px: display */
+
 	--bg: #ffffff;
 	--side: #fafafa;
 	--text: #18181b;
@@ -22,6 +35,7 @@
 	--hover: #f5f5f6;
 	--kbd: #f1f1f3;
 	--accent: #3d5a80;
+	--danger: #9a4a3c;
 	--sel: color-mix(in srgb, var(--accent) 8%, var(--bg));
 	--overlay: rgb(0 0 0 / 0.32);
 	--feed-icon-0: #3d5a80;
@@ -45,6 +59,7 @@
 	--hover: #18181b;
 	--kbd: #1f1f23;
 	--accent: #93abc9;
+	--danger: #d39a8c;
 	--sel: color-mix(in srgb, var(--accent) 14%, var(--bg));
 	--overlay: rgb(0 0 0 / 0.55);
 	--feed-icon-0: #93abc9;
@@ -68,10 +83,40 @@
 	--color-hover: var(--hover);
 	--color-kbd: var(--kbd);
 	--color-accent: var(--accent);
+	--color-danger: var(--danger);
 	--color-sel: var(--sel);
 	--color-overlay: var(--overlay);
 	--font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 	--font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+	/* Only the steps of the type scale exist as text sizes. */
+	--text-*: initial;
+	--text-sm: var(--step--1);
+	--text-sm--line-height: 1.45;
+	--text-base: var(--step-0);
+	--text-base--line-height: 1.5;
+	--text-md: var(--step-1);
+	--text-md--line-height: 1.35;
+	--text-lg: var(--step-2);
+	--text-lg--line-height: 1.25;
+	--text-xl: var(--step-3);
+	--text-xl--line-height: 1.2;
+
+	/* Three radii plus rounded-full. */
+	--radius-*: initial;
+	--radius-sm: 4px;
+	--radius-md: 6px;
+	--radius-lg: 10px;
+}
+
+/* Small uppercase heading for groups in sidebars, menus and dialogs. */
+@utility section-label {
+	color: var(--faint);
+	font-size: var(--step--1);
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	line-height: 1.45;
+	text-transform: uppercase;
 }
 
 @layer base {
@@ -86,7 +131,7 @@
 	body {
 		background: var(--bg);
 		color: var(--text);
-		font-size: 13px;
+		font-size: var(--step-0);
 		line-height: 1.5;
 	}
 
@@ -97,11 +142,11 @@
 		height: 18px;
 		padding: 0 4px;
 		border: 1px solid var(--border);
-		border-radius: 4px;
+		border-radius: var(--radius-sm);
 		background: var(--kbd);
 		color: var(--muted);
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: var(--step--1);
 		font-weight: 400;
 	}
 

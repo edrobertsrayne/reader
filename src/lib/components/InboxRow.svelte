@@ -3,6 +3,7 @@
 	import { hostname, readingTime, relativeTime } from '#lib/format.ts';
 	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
+	import { BADGE_CLASS } from '#lib/ui.ts';
 	import SnoozeMenu from './SnoozeMenu.svelte';
 
 	type Props = {
@@ -60,7 +61,8 @@
 	data-testid="inbox-row"
 >
 	{#if selected && !bulkMode}
-		<span class="absolute inset-y-0 left-0 w-[3px] rounded-r bg-accent" aria-hidden="true"></span>
+		<span class="absolute inset-y-0 left-0 w-[3px] rounded-r-sm bg-accent" aria-hidden="true"
+		></span>
 	{/if}
 
 	<button
@@ -76,7 +78,7 @@
 		{#if bulkMode}
 			<span
 				class={[
-					'grid size-4 shrink-0 place-items-center rounded border',
+					'grid size-4 shrink-0 place-items-center rounded-sm border',
 					bulkSelected ? 'border-accent bg-accent text-bg' : 'border-border bg-bg text-transparent'
 				]}
 				aria-hidden="true"
@@ -86,7 +88,7 @@
 		{/if}
 
 		<div class="min-w-0 flex-1">
-			<div class="flex items-center gap-2 text-[12px] text-muted">
+			<div class="flex items-center gap-2 text-sm text-muted">
 				<FeedIcon
 					name={source}
 					faviconUrl={item.sourceName ? `/api/items/${item.id}/favicon` : null}
@@ -98,19 +100,11 @@
 					<span class="shrink-0 text-faint" data-testid="auto-done">auto-done</span>
 				{/if}
 				{#if showState}
-					<span
-						class="shrink-0 rounded border border-border px-1 py-px text-[10px] font-medium tracking-wide text-muted uppercase"
-						data-testid="row-state"
-					>
+					<span class={[BADGE_CLASS, 'text-muted']} data-testid="row-state">
 						{item.state === 'inbox' ? 'Inbox' : item.state === 'snoozed' ? 'Snoozed' : 'Done'}
 					</span>
 					{#if item.pinned}
-						<span
-							class="shrink-0 rounded border border-border px-1 py-px text-[10px] font-medium tracking-wide text-accent uppercase"
-							data-testid="row-pinned"
-						>
-							Pinned
-						</span>
+						<span class={[BADGE_CLASS, 'text-accent']} data-testid="row-pinned"> Pinned </span>
 					{/if}
 				{:else if item.pinned}
 					<Icon name="pin" size={11} class="shrink-0 text-accent" />
@@ -118,7 +112,7 @@
 			</div>
 
 			<div class="mt-0.5 truncate">
-				<span class="text-[15px] font-semibold text-text">
+				<span class="text-md font-semibold text-text">
 					{#if titleHtml !== undefined}
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
 						{@html titleHtml}
@@ -128,17 +122,17 @@
 				</span>
 				{#if snippetHtml === undefined}
 					{#if item.extractStatus === 'failed'}
-						<span class="text-[13px] text-accent"> — couldn't extract</span>
+						<span class="text-base text-danger"> — couldn't extract</span>
 					{:else if item.excerpt}
-						<span class="text-[14px] text-faint"> — {item.excerpt}</span>
+						<span class="text-base text-faint"> — {item.excerpt}</span>
 					{/if}
 				{:else if item.extractStatus === 'failed'}
-					<span class="text-[13px] text-accent"> — couldn't extract</span>
+					<span class="text-base text-danger"> — couldn't extract</span>
 				{/if}
 			</div>
 
 			{#if snippetHtml}
-				<div class="mt-0.5 truncate text-[13px] text-faint" data-testid="search-snippet">
+				<div class="mt-0.5 truncate text-base text-faint" data-testid="search-snippet">
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
 					{@html snippetHtml}
 				</div>
@@ -146,18 +140,18 @@
 		</div>
 
 		<div
-			class="flex w-16 shrink-0 flex-col items-end gap-1 text-[12px] text-faint group-hover:invisible"
+			class="flex w-16 shrink-0 flex-col items-end gap-1 text-sm text-faint group-hover:invisible"
 		>
 			{#if item.extractStatus === 'pending'}
-				<span class="truncate text-[11px]">Extracting…</span>
+				<span class="truncate">Extracting…</span>
 			{:else if item.extractStatus === 'failed'}
 				<span>—</span>
 			{:else}
 				<span>{readingTime(item.wordCount)}</span>
 			{/if}
-			<span class="h-1 w-full overflow-hidden rounded bg-border" aria-hidden="true">
+			<span class="h-1 w-full overflow-hidden rounded-sm bg-border" aria-hidden="true">
 				<span
-					class="block h-full rounded bg-accent"
+					class="block h-full rounded-sm bg-accent"
 					style:width={`${progress * 100}%`}
 					data-testid="row-progress"
 				></span>
@@ -171,7 +165,7 @@
 				loading="lazy"
 				decoding="async"
 				referrerpolicy="no-referrer"
-				class="hidden h-12 w-[72px] shrink-0 rounded object-cover md:block"
+				class="hidden h-12 w-[72px] shrink-0 rounded-sm object-cover md:block"
 			/>
 		{/if}
 	</button>
@@ -191,7 +185,7 @@
 				data-triage="inbox"
 				onclick={oninbox}
 			>
-				<Icon name="inbox" size={17} />
+				<Icon name="inbox" size={16} />
 			</button>
 		{:else}
 			<button
@@ -202,7 +196,7 @@
 				data-triage="done"
 				onclick={ondone}
 			>
-				<Icon name="check" size={17} />
+				<Icon name="check" size={16} />
 			</button>
 		{/if}
 
@@ -214,7 +208,7 @@
 			ariaLabel="Snooze"
 			title="Snooze (b)"
 		>
-			<Icon name="clock" size={17} />
+			<Icon name="clock" size={16} />
 		</SnoozeMenu>
 
 		<button
@@ -226,7 +220,7 @@
 			data-triage="pin"
 			onclick={onpin}
 		>
-			<Icon name="pin" size={17} />
+			<Icon name="pin" size={16} />
 		</button>
 
 		{#if onbulkstart}
@@ -238,7 +232,7 @@
 				data-triage="select"
 				onclick={onbulkstart}
 			>
-				<Icon name="select" size={17} />
+				<Icon name="select" size={16} />
 			</button>
 		{/if}
 
@@ -252,7 +246,7 @@
 				onopen();
 			}}
 		>
-			<Icon name="arrow-right" size={17} />
+			<Icon name="arrow-right" size={16} />
 		</button>
 
 		<a
@@ -263,7 +257,7 @@
 			aria-label="Open original"
 			title="Open original (v)"
 		>
-			<Icon name="external" size={17} />
+			<Icon name="external" size={16} />
 		</a>
 	</div>
 </li>

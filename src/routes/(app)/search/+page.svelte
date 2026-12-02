@@ -123,7 +123,7 @@
 	<div
 		class="flex h-10 items-center gap-2 rounded-lg border border-border bg-bg px-3 focus-within:border-accent"
 	>
-		<Icon name="search" size={15} class="shrink-0 text-muted" />
+		<Icon name="search" size={16} class="shrink-0 text-muted" />
 		<input
 			id="search-input"
 			bind:this={input}
@@ -132,7 +132,7 @@
 			autocomplete="off"
 			spellcheck="false"
 			placeholder="Search titles, authors, sites and text"
-			class="h-full min-w-0 flex-1 bg-transparent text-[14px] text-text placeholder:text-faint focus:outline-none"
+			class="h-full min-w-0 flex-1 bg-transparent text-base text-text placeholder:text-faint focus:outline-none"
 			oninput={schedule}
 			onkeydown={onInputKeydown}
 			onfocus={() => (focused = true)}
@@ -140,10 +140,10 @@
 			data-testid="search-input"
 		/>
 		{#if searching}
-			<span class="shrink-0 text-[11px] text-faint">Searching…</span>
+			<span class="shrink-0 text-sm text-faint">Searching…</span>
 		{/if}
 	</div>
-	<p class="mt-2 text-[11px] text-faint">
+	<p class="mt-2 text-sm text-faint">
 		{#if data.query.trim()}
 			{data.hits.length}
 			{data.hits.length === 1 ? 'result' : 'results'} · Enter opens · Esc goes back
@@ -155,8 +155,8 @@
 
 {#if !data.query.trim()}
 	<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[14vh] text-center">
-		<p class="text-[13px] font-medium text-text">Search everything you have read.</p>
-		<p class="mt-1 max-w-[320px] text-[12px] leading-relaxed text-muted">
+		<p class="text-base font-medium text-text">Search everything you have read.</p>
+		<p class="mt-1 max-w-[320px] text-base leading-relaxed text-muted">
 			Titles, authors, site names and full article text. Quotes keep a phrase exact.
 		</p>
 	</div>
@@ -165,8 +165,8 @@
 		class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[14vh] text-center"
 		data-testid="search-empty"
 	>
-		<p class="text-[13px] font-medium text-text">No results for “{data.query}”.</p>
-		<p class="mt-1 max-w-[320px] text-[12px] leading-relaxed text-muted">
+		<p class="text-base font-medium text-text">No results for “{data.query}”.</p>
+		<p class="mt-1 max-w-[320px] text-base leading-relaxed text-muted">
 			Try fewer words, or a phrase in quotes.
 		</p>
 	</div>

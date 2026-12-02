@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ALERT_CLASS, INPUT_CLASS, OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { authClient } from '#lib/auth-client.ts';
@@ -64,10 +65,7 @@
 </script>
 
 {#if errorMessage}
-	<p
-		class="mt-5 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-[12px] text-accent"
-		role="alert"
-	>
+	<p class={[ALERT_CLASS, 'mt-5']} role="alert">
 		{errorMessage}
 	</p>
 {/if}
@@ -75,34 +73,20 @@
 <form class="mt-6 space-y-3" onsubmit={submit}>
 	{#if signUpOpen}
 		<label class="block">
-			<span class="mb-1 block text-[11px] font-medium text-muted">Name</span>
-			<input
-				class="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-text placeholder:text-faint focus:border-accent focus:ring-0 focus:outline-none"
-				type="text"
-				name="name"
-				id="name"
-				autocomplete="name"
-				required
-			/>
+			<span class="mb-1 block text-sm font-medium text-muted">Name</span>
+			<input class={INPUT_CLASS} type="text" name="name" id="name" autocomplete="name" required />
 		</label>
 	{/if}
 
 	<label class="block">
-		<span class="mb-1 block text-[11px] font-medium text-muted">Email</span>
-		<input
-			class="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-text placeholder:text-faint focus:border-accent focus:ring-0 focus:outline-none"
-			type="email"
-			name="email"
-			id="email"
-			autocomplete="email"
-			required
-		/>
+		<span class="mb-1 block text-sm font-medium text-muted">Email</span>
+		<input class={INPUT_CLASS} type="email" name="email" id="email" autocomplete="email" required />
 	</label>
 
 	<label class="block">
-		<span class="mb-1 block text-[11px] font-medium text-muted">Password</span>
+		<span class="mb-1 block text-sm font-medium text-muted">Password</span>
 		<input
-			class="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-text placeholder:text-faint focus:border-accent focus:ring-0 focus:outline-none"
+			class={INPUT_CLASS}
 			type="password"
 			name="password"
 			id="password"
@@ -112,11 +96,7 @@
 		/>
 	</label>
 
-	<button
-		type="submit"
-		disabled={pending}
-		class="mt-2 h-9 w-full rounded-md bg-accent text-[13px] font-medium text-bg transition-opacity hover:opacity-90 focus:outline-none disabled:opacity-60"
-	>
+	<button type="submit" disabled={pending} class={[OUTLINE_BUTTON_CLASS, 'mt-2 w-full']}>
 		{pending ? 'Please wait…' : signUpOpen ? 'Create account' : 'Sign in'}
 	</button>
 </form>
