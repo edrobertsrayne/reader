@@ -67,6 +67,8 @@ export const item = sqliteTable(
 			.default('inbox'),
 		snoozeUntil: integer('snooze_until', { mode: 'timestamp_ms' }),
 		doneReason: text('done_reason'),
+		/** When the item last entered the done state; the Done view sorts on it. */
+		doneAt: integer('done_at', { mode: 'timestamp_ms' }),
 		pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
 		readAt: integer('read_at', { mode: 'timestamp_ms' }),
 		progress: real('progress').notNull().default(0),
@@ -79,9 +81,34 @@ export const item = sqliteTable(
 	},
 	(table) => [
 		uniqueIndex('item_user_normalized_idx').on(table.userId, table.normalizedUrl),
-		index('item_inbox_idx').on(table.userId, table.state, table.enteredInboxAt)
+		index('item_inbox_idx').on(table.userId, table.state, table.enteredInboxAt),
+		index('item_done_idx').on(table.userId, table.state, table.doneAt),
+		index('item_snooze_idx').on(table.state, table.snoozeUntil)
 	]
 );
+
+/** One row per user: the snapshot needed to undo their most recent triage action. */
+export const undo = sqliteTable('undo', {
+	userId: text('user_id')
+		.primaryKey()
+		.notNull()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	token: text('token').notNull(),
+	rows: text('rows', { mode: 'json' }).$type<UndoRow[]>().notNull(),
+	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+	expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull()
+});
+
+/** The item fields triage changes; times are epoch milliseconds so JSON round-trips cleanly. */
+export type UndoRow = {
+	id: string;
+	state: ItemState;
+	snoozeUntil: number | null;
+	doneReason: string | null;
+	doneAt: number | null;
+	enteredInboxAt: number;
+	pinned: boolean;
+};
 
 export const itemContent = sqliteTable('item_content', {
 	itemId: text('item_id')

@@ -28,5 +28,14 @@ export const variables = defineEnvVars({
 			'Test-only loopback host:port allowed through the safe fetcher. Never set in production.',
 		static: true,
 		schema: (value) => value ?? ''
+	},
+	/**
+	 * Test-only: enables `/api/test/clock`, which moves the server clock and runs due jobs. Static
+	 * so the endpoint body is stripped from every normal build. Set only by the Playwright build.
+	 */
+	TEST_CLOCK: {
+		description: 'Test-only clock control endpoint. Never set in production.',
+		static: true,
+		schema: (value) => value === '1'
 	}
 });
