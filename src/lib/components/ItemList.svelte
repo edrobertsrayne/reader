@@ -297,7 +297,7 @@
 	});
 </script>
 
-<ul aria-label={view} class="mx-auto max-w-[896px] pb-24" data-testid="item-list" data-view={view}>
+<ul aria-label={view} class="pb-24" data-testid="item-list" data-view={view}>
 	{#each rows as row, index (row.id)}
 		<InboxRow
 			item={row}
@@ -315,7 +315,7 @@
 	{/each}
 </ul>
 {#if cursor}
-	<div bind:this={sentinel} class="mx-auto flex h-10 max-w-[896px] items-center justify-center">
+	<div bind:this={sentinel} class="flex h-10 items-center justify-center">
 		{#if loading}<span class="text-sm text-faint">Loading…</span>{/if}
 	</div>
 {/if}

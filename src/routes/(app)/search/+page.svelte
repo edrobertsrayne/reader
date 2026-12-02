@@ -118,7 +118,7 @@
 	<title>Search · reader</title>
 </svelte:head>
 
-<div class="mx-auto max-w-[896px] px-5 pt-4">
+<div class="px-5 pt-4">
 	<label for="search-input" class="sr-only">Search</label>
 	<div
 		class="flex h-10 items-center gap-2 rounded-lg border border-border bg-bg px-3 focus-within:border-accent"

@@ -205,7 +205,7 @@
 	});
 </script>
 
-<ul aria-label="Search results" class="mx-auto max-w-[896px] pb-24" data-testid="search-results">
+<ul aria-label="Search results" class="pb-24" data-testid="search-results">
 	{#each results as hit, index (hit.item.id)}
 		<InboxRow
 			item={hit.item}
@@ -226,7 +226,7 @@
 </ul>
 
 {#if cursor}
-	<div class="mx-auto flex max-w-[896px] justify-center pb-8">
+	<div class="flex justify-center pb-8">
 		<button
 			type="button"
 			class={OUTLINE_BUTTON_CLASS}

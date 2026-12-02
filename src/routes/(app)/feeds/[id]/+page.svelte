@@ -13,7 +13,7 @@
 	);
 </script>
 
-<div class="mx-auto max-w-[896px] px-5 pt-5" data-testid="feed-page">
+<div class="px-5 pt-5" data-testid="feed-page">
 	<div class="flex items-center gap-3">
 		<FeedIcon name={data.feed.title} faviconUrl={data.feed.faviconUrl} size={24} />
 		<div class="min-w-0 flex-1">
