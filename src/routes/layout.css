@@ -26,13 +26,15 @@
 	--step-3: calc(var(--step-2) * var(--type-ratio)); /* 22.5px: display */
 
 	--bg: #ffffff;
-	--side: #fafafa;
+	--side: #f7f8f8;
 	--text: #18181b;
 	--body: #2a2a2e;
-	--muted: #71717a;
-	--faint: #a1a1aa;
-	--border: #ececef;
-	--hover: #f5f5f6;
+	--muted: #6b6f76;
+	--faint: #9ca0a8;
+	--border: #e6e6e6;
+	--border-subtle: #eeeff1;
+	--hover: rgb(0 0 0 / 0.04);
+	--active: rgb(0 0 0 / 0.06);
 	--kbd: #f1f1f3;
 	--accent: #3d5a80;
 	--danger: #9a4a3c;
@@ -49,15 +51,17 @@
 }
 
 .dark {
-	--bg: #0e0e10;
-	--side: #131316;
-	--text: #ededf0;
-	--body: #cfcfd4;
-	--muted: #9a9aa3;
-	--faint: #5f5f68;
-	--border: #232327;
-	--hover: #18181b;
-	--kbd: #1f1f23;
+	--bg: #0f1011;
+	--side: #08090a;
+	--text: #f7f8f8;
+	--body: #d0d6e0;
+	--muted: #8a8f98;
+	--faint: #62666d;
+	--border: rgb(255 255 255 / 0.08);
+	--border-subtle: rgb(255 255 255 / 0.05);
+	--hover: rgb(255 255 255 / 0.04);
+	--active: rgb(255 255 255 / 0.07);
+	--kbd: #191a1b;
 	--accent: #93abc9;
 	--danger: #d39a8c;
 	--sel: color-mix(in srgb, var(--accent) 14%, var(--bg));
@@ -80,7 +84,9 @@
 	--color-muted: var(--muted);
 	--color-faint: var(--faint);
 	--color-border: var(--border);
+	--color-border-subtle: var(--border-subtle);
 	--color-hover: var(--hover);
+	--color-active: var(--active);
 	--color-kbd: var(--kbd);
 	--color-accent: var(--accent);
 	--color-danger: var(--danger);
@@ -107,16 +113,17 @@
 	--radius-sm: 4px;
 	--radius-md: 6px;
 	--radius-lg: 10px;
+
+	/* Named heights for the app chrome. */
+	--spacing-header: 44px;
 }
 
-/* Small uppercase heading for groups in sidebars, menus and dialogs. */
+/* Small group heading for sidebars, menus and dialogs. */
 @utility section-label {
-	color: var(--faint);
+	color: var(--muted);
 	font-size: var(--step--1);
-	font-weight: 600;
-	letter-spacing: 0.08em;
+	font-weight: 500;
 	line-height: 1.45;
-	text-transform: uppercase;
 }
 
 @layer base {
@@ -124,6 +131,7 @@
 		background: var(--bg);
 		color: var(--text);
 		font-family: var(--font-sans);
+		font-feature-settings: 'cv01', 'ss03';
 		-webkit-font-smoothing: antialiased;
 		-moz-osx-font-smoothing: grayscale;
 	}

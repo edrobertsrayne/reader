@@ -124,9 +124,9 @@
 	onSignOut={signOut}
 />
 
-<div class="flex h-dvh overflow-hidden bg-bg text-text">
+<div class="flex h-dvh overflow-hidden bg-side text-text">
 	<aside
-		class="hidden shrink-0 flex-col border-r border-border bg-side transition-[width] duration-150 ease-out md:flex"
+		class="hidden shrink-0 flex-col bg-side transition-[width] duration-150 ease-out md:flex"
 		class:w-56={sidebarOpen}
 		class:w-12={!sidebarOpen}
 	>
@@ -145,7 +145,7 @@
 		<Dialog.Portal>
 			<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay md:hidden" />
 			<Dialog.Content
-				class="fixed inset-y-0 left-0 z-50 w-64 border-r border-border bg-side md:hidden"
+				class="fixed inset-y-0 left-0 z-50 w-64 border-r border-border-subtle bg-side md:hidden"
 			>
 				<Dialog.Title class="sr-only">Navigation</Dialog.Title>
 				<SidebarContent
@@ -161,8 +161,12 @@
 		</Dialog.Portal>
 	</Dialog.Root>
 
-	<main class="flex min-w-0 flex-1 flex-col">
-		<header class="flex h-[52px] shrink-0 items-center gap-2 border-b border-border px-3 md:px-5">
+	<main
+		class="flex min-w-0 flex-1 flex-col overflow-hidden bg-bg md:my-2 md:mr-2 md:rounded-lg md:border md:border-border"
+	>
+		<header
+			class="flex h-header shrink-0 items-center gap-2 border-b border-border-subtle px-3 md:px-5"
+		>
 			<button
 				type="button"
 				class={[ICON_BUTTON_CLASS, 'md:hidden']}
@@ -171,7 +175,7 @@
 			>
 				<Icon name="menu" size={16} />
 			</button>
-			<h1 class="text-md font-semibold tracking-tight">{title}</h1>
+			<h1 class="text-md font-medium text-text">{title}</h1>
 			<span class="flex-1"></span>
 			<button
 				type="button"

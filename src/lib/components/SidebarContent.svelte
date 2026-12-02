@@ -4,7 +4,13 @@
 	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
 	import Logo from './Logo.svelte';
-	import { ICON_BUTTON_CLASS, OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
+	import {
+		ICON_BUTTON_CLASS,
+		OUTLINE_BUTTON_CLASS,
+		SIDEBAR_ITEM_ACTIVE_CLASS,
+		SIDEBAR_ITEM_CLASS,
+		SIDEBAR_ITEM_IDLE_CLASS
+	} from '#lib/ui.ts';
 
 	type FeedLink = {
 		id: string;
@@ -67,10 +73,10 @@
 </script>
 
 <div class="flex h-full flex-col">
-	<div class="flex h-[52px] shrink-0 items-center px-2" class:justify-center={collapsed}>
+	<div class="flex h-header shrink-0 items-center px-2" class:justify-center={collapsed}>
 		{#if !collapsed}
 			<span class="grid size-8 shrink-0 place-items-center"><Logo /></span>
-			<span class="flex-1 truncate text-base font-semibold tracking-tight">reader</span>
+			<span class="flex-1 truncate text-base font-medium tracking-tight">reader</span>
 		{/if}
 
 		<button
@@ -91,10 +97,8 @@
 				onclick={onNavigate}
 				aria-current={page.url.pathname === link.path ? 'page' : undefined}
 				class={[
-					'flex h-8 items-center gap-2 rounded-md text-base',
-					page.url.pathname === link.path
-						? 'bg-hover font-medium text-accent'
-						: 'text-muted hover:bg-hover hover:text-text',
+					SIDEBAR_ITEM_CLASS,
+					page.url.pathname === link.path ? SIDEBAR_ITEM_ACTIVE_CLASS : SIDEBAR_ITEM_IDLE_CLASS,
 					collapsed ? 'justify-center' : 'px-2'
 				]}
 				title={collapsed ? link.label : undefined}
@@ -131,10 +135,10 @@
 					aria-current={page.url.pathname === `/feeds/${feed.id}` ? 'page' : undefined}
 					title={feed.errorCount > 0 ? (feed.lastError ?? 'This feed has errors') : undefined}
 					class={[
-						'flex h-8 items-center gap-2 rounded-md text-base',
+						SIDEBAR_ITEM_CLASS,
 						page.url.pathname === `/feeds/${feed.id}`
-							? 'bg-hover font-medium text-accent'
-							: 'text-muted hover:bg-hover hover:text-text'
+							? SIDEBAR_ITEM_ACTIVE_CLASS
+							: SIDEBAR_ITEM_IDLE_CLASS
 					]}
 				>
 					<FeedIcon name={feed.title} faviconUrl={feed.faviconUrl} size={16} />
@@ -158,13 +162,14 @@
 		<div class="flex-1"></div>
 	{/if}
 
-	<div class="mt-auto border-t border-border p-2">
+	<div class="mt-auto border-t border-border-subtle p-2">
 		<a
 			href={resolve('/(app)/bookmarklet')}
 			onclick={onNavigate}
 			aria-current={page.url.pathname === '/bookmarklet' ? 'page' : undefined}
 			class={[
-				'flex h-8 items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text',
+				SIDEBAR_ITEM_CLASS,
+				page.url.pathname === '/bookmarklet' ? SIDEBAR_ITEM_ACTIVE_CLASS : SIDEBAR_ITEM_IDLE_CLASS,
 				collapsed ? 'justify-center' : 'px-2'
 			]}
 			title={collapsed ? 'Bookmarklet' : 'Save from anywhere'}
@@ -177,7 +182,8 @@
 			onclick={onNavigate}
 			aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
 			class={[
-				'flex h-8 items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text',
+				SIDEBAR_ITEM_CLASS,
+				page.url.pathname === '/settings' ? SIDEBAR_ITEM_ACTIVE_CLASS : SIDEBAR_ITEM_IDLE_CLASS,
 				collapsed ? 'justify-center' : 'px-2'
 			]}
 			title={collapsed ? 'Settings' : undefined}
@@ -191,7 +197,9 @@
 		<button
 			type="button"
 			class={[
-				'flex h-8 w-full items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text focus:outline-none',
+				SIDEBAR_ITEM_CLASS,
+				SIDEBAR_ITEM_IDLE_CLASS,
+				'w-full',
 				collapsed ? 'justify-center' : 'px-2'
 			]}
 			aria-label="Sign out"

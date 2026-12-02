@@ -17,6 +17,19 @@ export const GHOST_BUTTON_CLASS =
 export const ICON_BUTTON_CLASS =
 	'grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none focus-visible:bg-hover focus-visible:text-text';
 
+/**
+ * One row in the sidebar: a view, a feed or a footer action. Pair it with
+ * `SIDEBAR_ITEM_ACTIVE_CLASS` on the current page and `SIDEBAR_ITEM_IDLE_CLASS` otherwise.
+ */
+export const SIDEBAR_ITEM_CLASS =
+	'flex h-8 items-center gap-2 rounded-md text-base focus:outline-none focus-visible:bg-hover';
+
+/** The current sidebar row: a neutral fill and primary text, never the accent. */
+export const SIDEBAR_ITEM_ACTIVE_CLASS = 'bg-active font-medium text-text';
+
+/** A sidebar row that is not the current page. */
+export const SIDEBAR_ITEM_IDLE_CLASS = 'text-muted hover:bg-hover hover:text-text';
+
 /** Dropdown menu surface and its items. */
 export const MENU_CONTENT_CLASS =
 	'z-50 rounded-lg border border-border bg-bg p-1 shadow-lg focus:outline-none';

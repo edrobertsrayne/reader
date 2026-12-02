@@ -393,7 +393,7 @@
 				: 'w-14 max-md:hidden'
 		]}
 	>
-		<div class="flex h-[52px] items-center gap-2 px-2">
+		<div class="flex h-header items-center gap-2 px-2">
 			<button
 				type="button"
 				class={ICON_BUTTON_CLASS}
@@ -437,7 +437,7 @@
 		></div>
 
 		<header
-			class="absolute inset-x-0 top-0 z-10 flex h-[52px] items-center gap-1 px-2"
+			class="absolute inset-x-0 top-0 z-10 flex h-header items-center gap-1 px-2"
 			style:right={`${scrollbarWidth}px`}
 		>
 			<button
