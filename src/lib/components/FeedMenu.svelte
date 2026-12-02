@@ -14,6 +14,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { showUndoToast } from '#lib/triage-client.ts';
+	import Icon from './Icon.svelte';
 
 	type FeedInfo = {
 		id: string;
@@ -129,14 +130,14 @@
 					<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void setAutoDone(days)}>
 						{days} days
 						{#if feed.autoDoneDays === days}
-							<span class="ml-auto text-accent">✓</span>
+							<Icon name="check" size={14} class="ml-auto text-accent" />
 						{/if}
 					</DropdownMenu.Item>
 				{/each}
 				<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void setAutoDone(null)}>
 					Off
 					{#if feed.autoDoneDays === null}
-						<span class="ml-auto text-accent">✓</span>
+						<Icon name="check" size={14} class="ml-auto text-accent" />
 					{/if}
 				</DropdownMenu.Item>
 			</DropdownMenu.Group>

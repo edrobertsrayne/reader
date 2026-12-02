@@ -161,14 +161,14 @@
 									class="grid size-7 place-items-center rounded-sm text-muted hover:bg-hover hover:text-text"
 									aria-label="Previous month"
 								>
-									‹
+									<Icon name="chevron-left" size={16} />
 								</DatePicker.PrevButton>
 								<DatePicker.Heading class="text-base font-medium" />
 								<DatePicker.NextButton
 									class="grid size-7 place-items-center rounded-sm text-muted hover:bg-hover hover:text-text"
 									aria-label="Next month"
 								>
-									›
+									<Icon name="chevron-right" size={16} />
 								</DatePicker.NextButton>
 							</DatePicker.Header>
 							{#each months as month (month.value)}

@@ -75,6 +75,7 @@
 	},
 	"dependencies": {
 		"@internationalized/date": "^3.12.4",
+		"@lucide/svelte": "^1.86.0",
 		"@mozilla/readability": "^0.6.0",
 		"better-sqlite3": "^13.2.0",
 		"dompurify": "^3.5.0",
