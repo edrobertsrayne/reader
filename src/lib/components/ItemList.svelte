@@ -16,9 +16,10 @@
 		items: Item[];
 		nextCursor: string | null;
 		view: ListView;
+		feedId?: string;
 	};
 
-	let { items, nextCursor, view }: Props = $props();
+	let { items, nextCursor, view, feedId }: Props = $props();
 
 	let rows = $state<Item[]>(untrack(() => [...items]));
 	let cursor = $state<string | null>(untrack(() => nextCursor));
@@ -225,7 +226,8 @@
 		loading = true;
 
 		try {
-			const response = await fetch(`/api/items?view=${view}&cursor=${encodeURIComponent(cursor)}`);
+			const query = feedId ? `feedId=${encodeURIComponent(feedId)}` : `view=${view}`;
+			const response = await fetch(`/api/items?${query}&cursor=${encodeURIComponent(cursor)}`);
 			if (!response.ok) return;
 			const pageData = (await response.json()) as { items: Item[]; nextCursor: string | null };
 			const seen = new Set(rows.map((row) => row.id));
@@ -241,7 +243,8 @@
 		if (document.visibilityState !== 'visible') return;
 
 		try {
-			const response = await fetch(`/api/items?view=${view}`);
+			const query = feedId ? `feedId=${encodeURIComponent(feedId)}` : `view=${view}`;
+			const response = await fetch(`/api/items?${query}`);
 			if (!response.ok) return;
 
 			const fresh = (await response.json()) as { items: Item[] };

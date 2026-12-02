@@ -5,10 +5,12 @@
 	import { toggleTheme } from '#lib/theme.ts';
 	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
+	import AddFeedDialog from '#lib/components/AddFeedDialog.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 	let saveOpen = $state(false);
+	let addFeedOpen = $state(false);
 
 	onMount(() => {
 		const unregisterTheme = registerShortcut('t', () => {
@@ -29,5 +31,6 @@
 </script>
 
 <SaveDialog bind:open={saveOpen} />
+<AddFeedDialog bind:open={addFeedOpen} />
 <GlobalShortcuts />
 {@render children()}

@@ -1,3 +1,4 @@
+import { displayTitle, listFeeds } from '#lib/server/feeds/store.ts';
 import { getSettings } from '#lib/server/settings.ts';
 import { requireUser } from '#lib/server/session.ts';
 import { THEME_COOKIE } from '#lib/theme.ts';
@@ -22,6 +23,13 @@ export const load: LayoutServerLoad = ({ cookies, url }) => {
 
 	return {
 		user: { name: user.name, email: user.email },
-		settings
+		settings,
+		feeds: listFeeds(user.id).map((row) => ({
+			id: row.id,
+			title: displayTitle(row),
+			errorCount: row.errorCount,
+			lastError: row.lastError,
+			faviconUrl: row.faviconPng ? `/api/feeds/${row.id}/favicon` : null
+		}))
 	};
 };

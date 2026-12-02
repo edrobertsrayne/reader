@@ -1,18 +1,38 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
+
+	type FeedLink = {
+		id: string;
+		title: string;
+		errorCount: number;
+		lastError: string | null;
+		faviconUrl: string | null;
+	};
 
 	type Props = {
 		email: string;
+		feeds?: FeedLink[];
 		collapsed?: boolean;
 		onCollapse: () => void;
 		onNavigate?: () => void;
 		onSave: () => void;
+		onAddFeed: () => void;
 		onSignOut: () => void;
 	};
 
-	let { email, collapsed = false, onCollapse, onNavigate, onSave, onSignOut }: Props = $props();
+	let {
+		email,
+		feeds = [],
+		collapsed = false,
+		onCollapse,
+		onNavigate,
+		onSave,
+		onAddFeed,
+		onSignOut
+	}: Props = $props();
 
 	const links = [
 		{ href: resolve('/(app)'), path: '/', label: 'Inbox', kbd: 'g i', icon: 'inbox' },
@@ -105,12 +125,47 @@
 			</button>
 			<button
 				type="button"
-				disabled
-				class="h-8 w-full rounded-md border border-border bg-bg text-[12px] font-medium text-body opacity-55"
+				class="h-8 w-full rounded-md border border-border bg-bg text-[12px] font-medium text-body hover:border-muted focus:outline-none"
+				onclick={onAddFeed}
 			>
 				+ Feed
 			</button>
 		</div>
+	{/if}
+
+	{#if !collapsed && feeds.length > 0}
+		<nav class="mt-4 min-h-0 flex-1 overflow-y-auto px-2" aria-label="Feeds">
+			<p class="px-2 pb-1 text-[10px] font-semibold tracking-wide text-faint uppercase">Feeds</p>
+			{#each feeds as feed (feed.id)}
+				{@const href = resolve('/(app)/feeds/[id]', { id: feed.id })}
+				<a
+					{href}
+					onclick={onNavigate}
+					aria-current={page.url.pathname === `/feeds/${feed.id}` ? 'page' : undefined}
+					title={feed.errorCount > 0 ? (feed.lastError ?? 'This feed has errors') : undefined}
+					class={[
+						'flex h-8 items-center gap-2 rounded-md px-1 text-[13px]',
+						page.url.pathname === `/feeds/${feed.id}`
+							? 'bg-hover font-medium text-accent'
+							: 'text-muted hover:bg-hover hover:text-text'
+					]}
+				>
+					<FeedIcon name={feed.title} faviconUrl={feed.faviconUrl} size={16} />
+					<span class="flex-1 truncate">{feed.title}</span>
+					{#if feed.errorCount > 0}
+						<span
+							class="grid size-4 shrink-0 place-items-center rounded-full bg-accent text-[9px] font-bold text-bg"
+							data-testid="feed-error"
+							aria-label={`${feed.errorCount} errors`}
+						>
+							!
+						</span>
+					{/if}
+				</a>
+			{/each}
+		</nav>
+	{:else}
+		<div class="flex-1"></div>
 	{/if}
 
 	<div class="mt-auto border-t border-border p-2">
