@@ -241,6 +241,11 @@ test('snooze tomorrow leaves the inbox and wakes at the top after 08:00', async 
 
 	await openInbox(page);
 	await expect(page.getByTestId('inbox-row').first()).toContainText('Triage Four');
+
+	// Leave the database as later specs expect: no inbox item stamped in the future.
+	await page.keyboard.press('e');
+	await expect(rowFor(page, 'Triage Four')).toHaveCount(0);
+	await resetClock(page);
 });
 
 test('the clock endpoint requires a signed-in session', async ({ browser }) => {
