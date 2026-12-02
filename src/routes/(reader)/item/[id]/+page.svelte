@@ -34,6 +34,9 @@
 	let activeHeading = $state<string | null>(untrack(() => headings[0]?.id ?? null));
 	let scroller = $state<HTMLDivElement | null>(null);
 	let restored = $state(false);
+	let articleEl = $state<HTMLElement | null>(null);
+	let markerEl = $state<HTMLElement | null>(null);
+	let currentBlock: HTMLElement | null = null;
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	let lastSent = untrack(() => item.progress);
 
@@ -222,9 +225,75 @@
 		saveTimer = setTimeout(() => void sendProgress(), 800);
 	}
 
+	const BLOCK_SELECTOR = 'p, li, h2, h3, h4, h5, h6, pre, figure, table';
+
+	/** Leaf-level reading blocks: a block that contains another block is skipped in favour of it. */
+	function readingBlocks(): HTMLElement[] {
+		if (!articleEl) return [];
+		const all = [...articleEl.querySelectorAll<HTMLElement>(`.reader-body :is(${BLOCK_SELECTOR})`)];
+		return all
+			.filter((block) => block.textContent?.trim() || block.querySelector('img'))
+			.filter((block) => !block.querySelector(BLOCK_SELECTOR));
+	}
+
+	function placeMarker() {
+		if (!articleEl || !markerEl || !currentBlock || !currentBlock.isConnected) {
+			if (markerEl) markerEl.style.opacity = '0';
+			return;
+		}
+		const article = articleEl.getBoundingClientRect();
+		const block = currentBlock.getBoundingClientRect();
+		markerEl.style.top = `${block.top - article.top}px`;
+		markerEl.style.height = `${block.height}px`;
+		markerEl.style.opacity = '1';
+	}
+
+	function stepParagraph(direction: 1 | -1) {
+		if (!scroller || !hasContent || failed) return;
+		const blocks = readingBlocks();
+		if (blocks.length === 0) return;
+
+		const view = scroller.getBoundingClientRect();
+		const anchor = Math.max(96, scroller.clientHeight * 0.25);
+		const index = currentBlock ? blocks.indexOf(currentBlock) : -1;
+		const onScreen =
+			index >= 0 &&
+			(() => {
+				const rect = blocks[index].getBoundingClientRect();
+				return rect.bottom > view.top + 52 && rect.top < view.bottom;
+			})();
+
+		let next: number;
+		if (onScreen) {
+			next = Math.min(blocks.length - 1, Math.max(0, index + direction));
+		} else {
+			// No marker yet, or the reader scrolled away: start from the first block in view.
+			const firstVisible = blocks.findIndex(
+				(b) => b.getBoundingClientRect().bottom > view.top + 52
+			);
+			next = firstVisible === -1 ? blocks.length - 1 : firstVisible;
+		}
+
+		currentBlock = blocks[next];
+		placeMarker();
+
+		const top = currentBlock.getBoundingClientRect().top - view.top + scroller.scrollTop - anchor;
+		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		scroller.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
+	}
+
 	function jumpTo(id: string) {
 		document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
+
+	// Typography or layout changes move paragraphs, so keep the marker attached to its block.
+	$effect(() => {
+		if (!articleEl) return;
+		void typography;
+		const observer = new ResizeObserver(() => placeMarker());
+		observer.observe(articleEl);
+		return () => observer.disconnect();
+	});
 
 	$effect(() => {
 		if (!pending) return;
@@ -249,7 +318,11 @@
 			registerShortcut(']', toggleInfo),
 			registerShortcut('e', () => void markDoneAndNext()),
 			registerShortcut('b', openSnoozeMenu),
-			registerShortcut('p', () => void togglePin())
+			registerShortcut('p', () => void togglePin()),
+			registerShortcut('ArrowDown', () => stepParagraph(1)),
+			registerShortcut(' ', () => stepParagraph(1)),
+			registerShortcut('ArrowUp', () => stepParagraph(-1)),
+			registerShortcut('shift+ ', () => stepParagraph(-1))
 		];
 
 		void tick().then(() => {
@@ -496,7 +569,8 @@
 					</a>
 				</div>
 			{:else}
-				<article class="reader-prose" style={readingStyle(typography)}>
+				<article class="reader-prose" style={readingStyle(typography)} bind:this={articleEl}>
+					<div class="reader-marker" bind:this={markerEl} aria-hidden="true"></div>
 					<header class="reader-head">
 						<p class="reader-kicker">{item.sourceName || item.siteName || hostname(item.url)}</p>
 						<h1>{item.title}</h1>
