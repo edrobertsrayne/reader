@@ -37,10 +37,17 @@ function run(matching: Set<ShortcutHandler>, event: KeyboardEvent) {
 	for (const handler of matching) handler();
 }
 
-/** `mod+<key>` is Ctrl or Cmd. It works inside text fields too, since typing never uses it. */
+function isApple(): boolean {
+	return /mac|iphone|ipad/i.test(navigator.platform);
+}
+
+/**
+ * `mod+<key>` is Cmd on Apple platforms and Ctrl elsewhere, so macOS keeps Ctrl+K (kill line) in
+ * text fields. It works inside text fields since plain typing never uses it.
+ */
 function onModKeydown(event: KeyboardEvent): boolean {
-	if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false;
-	if (event.ctrlKey && event.metaKey) return false;
+	const mod = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+	if (!mod || event.altKey || event.shiftKey || event.repeat) return false;
 
 	const matching = handlers.get(`mod+${event.key.toLowerCase()}`);
 	if (!matching) return false;
@@ -54,7 +61,6 @@ function onKeydown(event: KeyboardEvent) {
 	if (event.isComposing) return;
 	if (onModKeydown(event)) return;
 	if (event.ctrlKey || event.metaKey || event.altKey) return;
-	if (event.isComposing) return;
 	if (isEditable(event.target)) return;
 
 	const key = combo(event);
@@ -90,7 +96,7 @@ function install() {
 	window.addEventListener('keydown', onKeydown);
 }
 
-/** Registers a global shortcut, a space-separated sequence such as `g i`, or `mod+k` (Ctrl/Cmd). */
+/** Registers a global shortcut, a space-separated sequence such as `g i`, or `mod+k` (Cmd on Apple, Ctrl elsewhere). */
 export function registerShortcut(key: string, handler: ShortcutHandler): () => void {
 	install();
 

@@ -10,7 +10,7 @@
 	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
-	import { toggleTheme } from '#lib/theme.ts';
+	import { toggleTheme as toggleThemeClass } from '#lib/theme.ts';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
 	import AddFeedDialog from '#lib/components/AddFeedDialog.svelte';
@@ -57,6 +57,15 @@
 		}
 	}
 
+	function toggleTheme() {
+		void saveSettings({ theme: toggleThemeClass() });
+	}
+
+	function toggleNavigation() {
+		if (window.matchMedia('(max-width: 767px)').matches) drawerOpen = !drawerOpen;
+		else toggleSidebar();
+	}
+
 	function toggleSidebar() {
 		sidebarOpen = !sidebarOpen;
 		void saveSettings({ sidebarOpen });
@@ -85,13 +94,8 @@
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		if (timezone && !data.settings.timezone) void saveSettings({ timezone });
 
-		const unregisterTheme = registerShortcut('t', () => {
-			void saveSettings({ theme: toggleTheme() });
-		});
-		const unregisterSidebar = registerShortcut('[', () => {
-			if (window.matchMedia('(max-width: 767px)').matches) drawerOpen = !drawerOpen;
-			else toggleSidebar();
-		});
+		const unregisterTheme = registerShortcut('t', toggleTheme);
+		const unregisterSidebar = registerShortcut('[', toggleNavigation);
 		const unregisterSave = registerShortcut('a', openSave);
 
 		return () => {
@@ -115,11 +119,8 @@
 	onSave={openSave}
 	onAddFeed={openAddFeed}
 	onHelp={() => (helpOpen = true)}
-	onToggleTheme={() => void saveSettings({ theme: toggleTheme() })}
-	onToggleSidebar={() => {
-		if (window.matchMedia('(max-width: 767px)').matches) drawerOpen = !drawerOpen;
-		else toggleSidebar();
-	}}
+	onToggleTheme={toggleTheme}
+	onToggleSidebar={toggleNavigation}
 	onSignOut={signOut}
 />
 
