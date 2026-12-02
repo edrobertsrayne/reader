@@ -41,12 +41,25 @@
 	let read = $state(untrack(() => Boolean(item.readAt)));
 	let activeHeading = $state<string | null>(untrack(() => headings[0]?.id ?? null));
 	let scroller = $state<HTMLDivElement | null>(null);
+	let scrollbarWidth = $state(0);
 	let restored = $state(false);
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	let lastSent = untrack(() => item.progress);
 
 	const activeTab = $derived(tab ?? (headings.length >= 3 ? 'contents' : 'info'));
 	const infoVisible = $derived(isPhone ? infoSheetOpen : infoOpen);
+
+	// The header overlays the scroller, so keep it clear of the scrollbar.
+	$effect(() => {
+		const el = scroller;
+		if (!el) return;
+		const measure = () => (scrollbarWidth = el.offsetWidth - el.clientWidth);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		if (el.firstElementChild) observer.observe(el.firstElementChild);
+		return () => observer.disconnect();
+	});
 
 	function formatDate(value: Date | string | null | undefined): string {
 		if (!value) return '—';
@@ -354,7 +367,10 @@
 			aria-hidden="true"
 		></div>
 
-		<header class="absolute inset-x-0 top-0 z-10 flex h-[52px] items-center gap-1 px-2">
+		<header
+			class="absolute inset-x-0 top-0 z-10 flex h-[52px] items-center gap-1 px-2"
+			style:right={`${scrollbarWidth}px`}
+		>
 			<button
 				type="button"
 				class={GHOST_BUTTON_CLASS}
