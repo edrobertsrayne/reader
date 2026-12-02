@@ -423,15 +423,9 @@
 				}}
 			>
 				<Icon name="inbox" size={16} class="shrink-0" />
-				{#if sidebarOpen}<span class="flex-1">Inbox</span><kbd>u</kbd>{/if}
+				{#if sidebarOpen}<span class="flex-1">Inbox</span>{/if}
 			</a>
 		</nav>
-
-		{#if sidebarOpen}
-			<p class="mt-auto px-4 pb-4 text-sm leading-relaxed text-faint">
-				<kbd>[</kbd> collapses this rail · <kbd>]</kbd> toggles the info rail
-			</p>
-		{/if}
 	</aside>
 
 	<main class="relative flex min-w-0 flex-1 flex-col">
