@@ -1,39 +1,81 @@
 <script lang="ts">
 	import type { Item } from '#lib/server/db/schema.ts';
 	import { hostname, initial, readingTime, relativeTime } from '#lib/format.ts';
+	import Icon from './Icon.svelte';
+	import SnoozeMenu from './SnoozeMenu.svelte';
 
 	type Props = {
 		item: Item;
 		selected: boolean;
+		bulkMode: boolean;
+		bulkSelected: boolean;
 		onselect: () => void;
 		onopen: () => void;
+		ondone: () => void;
+		onpin: () => void;
+		oninbox: () => void;
+		onsnooze: (at: Date) => void;
+		onbulkstart: () => void;
 	};
 
-	let { item, selected, onselect, onopen }: Props = $props();
+	let {
+		item,
+		selected,
+		bulkMode,
+		bulkSelected,
+		onselect,
+		onopen,
+		ondone,
+		onpin,
+		oninbox,
+		onsnooze,
+		onbulkstart
+	}: Props = $props();
 
 	const source = $derived(item.siteName || hostname(item.url));
 	const progress = $derived(Math.min(1, Math.max(0, item.progress)));
+	const actionClass =
+		'grid size-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text focus:outline-none';
+	let menuOpen = $state(false);
 </script>
 
 <li
-	class={['group relative border-b border-border', selected ? 'bg-sel' : 'hover:bg-hover']}
+	class={[
+		'group relative border-b border-border',
+		bulkSelected ? 'bg-sel' : selected ? 'bg-sel' : 'hover:bg-hover'
+	]}
 	data-item-id={item.id}
 	data-status={item.extractStatus}
+	data-state={item.state}
+	data-pinned={item.pinned}
 	data-testid="inbox-row"
 >
-	{#if selected}
+	{#if selected && !bulkMode}
 		<span class="absolute inset-y-0 left-0 w-[3px] rounded-r bg-accent" aria-hidden="true"></span>
 	{/if}
 
 	<button
 		type="button"
-		class="flex w-full items-center gap-4 px-5 py-3 text-left focus:outline-none"
+		class="flex w-full items-center gap-3 py-3 pr-5 pl-5 text-left group-hover:pr-20 focus:outline-none max-md:pr-36"
 		onclick={() => {
 			onselect();
-			onopen();
+			if (!bulkMode) onopen();
 		}}
 		aria-current={selected ? 'true' : undefined}
+		aria-pressed={bulkMode ? bulkSelected : undefined}
 	>
+		{#if bulkMode}
+			<span
+				class={[
+					'grid size-4 shrink-0 place-items-center rounded border',
+					bulkSelected ? 'border-accent bg-accent text-bg' : 'border-border bg-bg text-transparent'
+				]}
+				aria-hidden="true"
+			>
+				<Icon name="check" size={11} />
+			</span>
+		{/if}
+
 		<div class="min-w-0 flex-1">
 			<div class="flex items-center gap-2 text-[12px] text-muted">
 				<span
@@ -44,6 +86,9 @@
 				</span>
 				<span class="truncate font-medium text-body">{source}</span>
 				<span class="shrink-0">· {relativeTime(item.enteredInboxAt)}</span>
+				{#if item.pinned}
+					<Icon name="pin" size={11} class="shrink-0 text-accent" />
+				{/if}
 			</div>
 
 			<div class="mt-0.5 truncate">
@@ -90,11 +135,72 @@
 	</button>
 
 	<div
-		class="absolute top-1/2 right-5 hidden -translate-y-1/2 items-center gap-0.5 rounded-full border border-border bg-bg p-0.5 shadow-sm group-focus-within:flex group-hover:flex"
+		class={[
+			'absolute top-1/2 right-4 -translate-y-1/2 items-center gap-0.5 rounded-full border border-border bg-bg p-0.5 shadow-sm',
+			menuOpen ? 'flex' : 'hidden group-focus-within:flex group-hover:flex max-md:flex'
+		]}
 	>
+		{#if item.state === 'done'}
+			<button
+				type="button"
+				class={actionClass}
+				aria-label="Move to inbox"
+				title="Move to inbox"
+				data-triage="inbox"
+				onclick={oninbox}
+			>
+				<Icon name="inbox" size={17} />
+			</button>
+		{:else}
+			<button
+				type="button"
+				class={actionClass}
+				aria-label="Mark done"
+				title="Done (e)"
+				data-triage="done"
+				onclick={ondone}
+			>
+				<Icon name="check" size={17} />
+			</button>
+		{/if}
+
+		<SnoozeMenu
+			id={`snooze-${item.id}`}
+			onselect={onsnooze}
+			onOpenChange={(next: boolean) => (menuOpen = next)}
+			class={actionClass}
+			ariaLabel="Snooze"
+			title="Snooze (b)"
+		>
+			<Icon name="clock" size={17} />
+		</SnoozeMenu>
+
 		<button
 			type="button"
-			class="grid size-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text focus:outline-none"
+			class={[actionClass, item.pinned && 'text-accent']}
+			aria-label={item.pinned ? 'Unpin' : 'Pin'}
+			aria-pressed={item.pinned}
+			title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
+			data-triage="pin"
+			onclick={onpin}
+		>
+			<Icon name="pin" size={17} />
+		</button>
+
+		<button
+			type="button"
+			class={actionClass}
+			aria-label="Select"
+			title="Select (x)"
+			data-triage="select"
+			onclick={onbulkstart}
+		>
+			<Icon name="select" size={17} />
+		</button>
+
+		<button
+			type="button"
+			class={[actionClass, 'max-md:hidden']}
 			aria-label="Open"
 			title="Open (o)"
 			onclick={() => {
@@ -102,39 +208,18 @@
 				onopen();
 			}}
 		>
-			<svg
-				viewBox="0 0 24 24"
-				class="size-[18px]"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.75"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
-			>
-				<path d="M5 12h14M13 6l6 6-6 6" />
-			</svg>
+			<Icon name="arrow-right" size={17} />
 		</button>
+
 		<a
 			href={item.url}
 			target="_blank"
 			rel="noopener noreferrer external"
-			class="grid size-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text focus:outline-none"
+			class={[actionClass, 'max-md:hidden']}
 			aria-label="Open original"
 			title="Open original (v)"
 		>
-			<svg
-				viewBox="0 0 24 24"
-				class="size-[18px]"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.75"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
-			>
-				<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />
-			</svg>
+			<Icon name="external" size={17} />
 		</a>
 	</div>
 </li>

@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import { toggleTheme } from '#lib/theme.ts';
+	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -28,4 +29,5 @@
 </script>
 
 <SaveDialog bind:open={saveOpen} />
+<GlobalShortcuts />
 {@render children()}

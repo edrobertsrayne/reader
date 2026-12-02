@@ -1,4 +1,5 @@
 import { error, json } from '@sveltejs/kit';
+import { isIanaTimeZone } from '#lib/snooze.ts';
 import type { Theme, Typography } from '#lib/server/db/schema.ts';
 import { getSettings, updateSettings, type SettingsPatch } from '#lib/server/settings.ts';
 import type { RequestHandler } from './$types';
@@ -68,6 +69,9 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	if ('timezone' in input) {
 		if (typeof input.timezone !== 'string' || input.timezone.length > 64) {
 			error(400, 'Invalid timezone');
+		}
+		if (input.timezone !== '' && !isIanaTimeZone(input.timezone)) {
+			error(400, 'Unknown timezone');
 		}
 		patch.timezone = input.timezone;
 	}

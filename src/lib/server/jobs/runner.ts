@@ -1,6 +1,7 @@
 import { and, asc, eq, lte } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { job, type Job } from '#lib/server/db/schema.ts';
+import { now } from '../clock.ts';
 import { MAX_ATTEMPTS, nextRetryDelay } from './policy.ts';
 
 const POLL_INTERVAL_MS = 1_500;
@@ -10,14 +11,14 @@ export class PermanentJobError extends Error {}
 export type JobContext = { attempt: number; maxAttempts: number };
 
 export type JobHandler = {
-	run: (payload: Record<string, unknown>, context: JobContext) => Promise<void>;
+	run: (payload: Record<string, unknown>, context: JobContext) => void | Promise<void>;
 	/** Called once, when a retryable job has run out of attempts. */
 	onFinalFailure?: (payload: Record<string, unknown>, error: Error) => void;
 };
 
 const handlers = new Map<string, JobHandler>();
 let timer: ReturnType<typeof setInterval> | null = null;
-let ticking = false;
+let activePass: Promise<void> | null = null;
 
 export function registerJob(kind: string, handler: JobHandler): void {
 	handlers.set(kind, handler);
@@ -26,9 +27,9 @@ export function registerJob(kind: string, handler: JobHandler): void {
 export function enqueueJob(
 	kind: string,
 	payload: Record<string, unknown>,
-	runAt: Date = new Date()
+	runAt: Date = now()
 ): string {
-	const now = new Date();
+	const at = now();
 	const id = crypto.randomUUID();
 	db.insert(job)
 		.values({
@@ -38,8 +39,8 @@ export function enqueueJob(
 			status: 'queued',
 			attempts: 0,
 			runAt,
-			createdAt: now,
-			updatedAt: now
+			createdAt: at,
+			updatedAt: at
 		})
 		.run();
 
@@ -47,12 +48,12 @@ export function enqueueJob(
 }
 
 function fail(jobRow: Job, error: Error, handler: JobHandler, permanent: boolean): void {
-	const now = new Date();
+	const at = now();
 	const delay = permanent ? null : nextRetryDelay(jobRow.attempts);
 
 	if (delay === null) {
 		db.update(job)
-			.set({ status: 'failed', lastError: error.message, updatedAt: now })
+			.set({ status: 'failed', lastError: error.message, updatedAt: at })
 			.where(eq(job.id, jobRow.id))
 			.run();
 		handler.onFinalFailure?.(jobRow.payload, error);
@@ -62,20 +63,20 @@ function fail(jobRow: Job, error: Error, handler: JobHandler, permanent: boolean
 	db.update(job)
 		.set({
 			status: 'queued',
-			runAt: new Date(now.getTime() + delay),
+			runAt: new Date(at.getTime() + delay),
 			lastError: error.message,
-			updatedAt: now
+			updatedAt: at
 		})
 		.where(eq(job.id, jobRow.id))
 		.run();
 }
 
 async function runDueJob(): Promise<void> {
-	const now = new Date();
+	const at = now();
 	const due = db
 		.select()
 		.from(job)
-		.where(and(eq(job.status, 'queued'), lte(job.runAt, now)))
+		.where(and(eq(job.status, 'queued'), lte(job.runAt, at)))
 		.orderBy(asc(job.runAt))
 		.limit(1)
 		.get();
@@ -84,7 +85,7 @@ async function runDueJob(): Promise<void> {
 
 	const claimed = db
 		.update(job)
-		.set({ status: 'running', attempts: due.attempts + 1, updatedAt: now })
+		.set({ status: 'running', attempts: due.attempts + 1, updatedAt: at })
 		.where(and(eq(job.id, due.id), eq(job.status, 'queued')))
 		.run();
 
@@ -96,7 +97,7 @@ async function runDueJob(): Promise<void> {
 			.set({
 				status: 'failed',
 				lastError: `No handler registered for job kind "${due.kind}"`,
-				updatedAt: new Date()
+				updatedAt: now()
 			})
 			.where(eq(job.id, due.id))
 			.run();
@@ -109,7 +110,7 @@ async function runDueJob(): Promise<void> {
 			maxAttempts: MAX_ATTEMPTS
 		});
 		db.update(job)
-			.set({ status: 'done', lastError: null, updatedAt: new Date() })
+			.set({ status: 'done', lastError: null, updatedAt: now() })
 			.where(eq(job.id, due.id))
 			.run();
 	} catch (error) {
@@ -118,33 +119,39 @@ async function runDueJob(): Promise<void> {
 	}
 }
 
-async function tick(): Promise<void> {
-	if (ticking) return;
-	ticking = true;
+/**
+ * Works through the due queue, one job at a time. Concurrent callers share the same pass, so the
+ * test clock hook can await the jobs it just made due instead of racing the poller.
+ */
+export function runDueJobs(): Promise<void> {
+	if (activePass) return activePass;
 
-	try {
+	const pass = (async () => {
 		// A busy single replica works through due jobs one at a time.
 		for (let i = 0; i < 10; i++) {
 			const before = db
 				.select({ id: job.id })
 				.from(job)
-				.where(and(eq(job.status, 'queued'), lte(job.runAt, new Date())))
+				.where(and(eq(job.status, 'queued'), lte(job.runAt, now())))
 				.limit(1)
 				.get();
 			if (!before) break;
 			await runDueJob();
 		}
-	} finally {
-		ticking = false;
-	}
+	})();
+
+	activePass = pass;
+	return pass.finally(() => {
+		if (activePass === pass) activePass = null;
+	});
 }
 
 /** Starts the in-process poller. Call once at server boot, never during a build. */
 export function startJobRunner(): () => void {
 	if (timer) return () => {};
-	timer = setInterval(() => void tick(), POLL_INTERVAL_MS);
+	timer = setInterval(() => void runDueJobs(), POLL_INTERVAL_MS);
 	timer.unref();
-	void tick();
+	void runDueJobs();
 
 	return () => {
 		if (timer) clearInterval(timer);

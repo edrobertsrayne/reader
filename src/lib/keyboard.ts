@@ -1,6 +1,9 @@
 type ShortcutHandler = () => void;
 
 const handlers = new Map<string, Set<ShortcutHandler>>();
+const SEQUENCE_TIMEOUT_MS = 1_200;
+let pendingKeys: string[] = [];
+let pendingTimer: ReturnType<typeof setTimeout> | undefined;
 let installed = false;
 
 function isEditable(target: EventTarget | null): boolean {
@@ -15,16 +18,55 @@ function combo(event: KeyboardEvent): string {
 	return event.shiftKey ? `shift+${key}` : key;
 }
 
+function clearPending() {
+	pendingKeys = [];
+	clearTimeout(pendingTimer);
+	pendingTimer = undefined;
+}
+
+function isPrefix(sequence: string): boolean {
+	const prefix = `${sequence} `;
+	for (const key of handlers.keys()) {
+		if (key.startsWith(prefix)) return true;
+	}
+	return false;
+}
+
+function run(matching: Set<ShortcutHandler>, event: KeyboardEvent) {
+	event.preventDefault();
+	for (const handler of matching) handler();
+}
+
 function onKeydown(event: KeyboardEvent) {
 	if (event.ctrlKey || event.metaKey || event.altKey) return;
 	if (event.isComposing) return;
 	if (isEditable(event.target)) return;
 
-	const matching = handlers.get(combo(event));
-	if (!matching) return;
+	const key = combo(event);
+	const sequence = [...pendingKeys, key].join(' ');
+	const matching = handlers.get(sequence);
+	if (matching) {
+		clearPending();
+		run(matching, event);
+		return;
+	}
 
-	event.preventDefault();
-	for (const handler of matching) handler();
+	if (isPrefix(sequence)) {
+		event.preventDefault();
+		pendingKeys = [...pendingKeys, key];
+		clearTimeout(pendingTimer);
+		pendingTimer = setTimeout(clearPending, SEQUENCE_TIMEOUT_MS);
+		return;
+	}
+
+	// A sequence that does not complete is abandoned, so `g` then `e` never also runs `e`.
+	if (pendingKeys.length > 0) {
+		clearPending();
+		return;
+	}
+
+	const single = handlers.get(key);
+	if (single) run(single, event);
 }
 
 function install() {
@@ -33,7 +75,7 @@ function install() {
 	window.addEventListener('keydown', onKeydown);
 }
 
-/** Registers a global shortcut. Returns a function that removes it again. */
+/** Registers a global shortcut, or a space-separated sequence such as `g i`. */
 export function registerShortcut(key: string, handler: ShortcutHandler): () => void {
 	install();
 

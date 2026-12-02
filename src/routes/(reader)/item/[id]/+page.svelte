@@ -8,6 +8,8 @@
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
+	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
+	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
 	import type { Typography } from '#lib/server/db/schema.ts';
 	import type { PageProps } from './$types';
 
@@ -23,6 +25,8 @@
 	let typography = $state<Typography>(untrack(() => data.settings.typography));
 	let sidebarOpen = $state(false);
 	let infoOpen = $state(untrack(() => data.settings.infoOpen));
+	let infoSheetOpen = $state(false);
+	let isPhone = $state(false);
 	let tab = $state<'contents' | 'info' | null>(null);
 	let progress = $state(untrack(() => item.progress));
 	let read = $state(untrack(() => Boolean(item.readAt)));
@@ -33,6 +37,7 @@
 	let lastSent = untrack(() => item.progress);
 
 	const activeTab = $derived(tab ?? (headings.length >= 3 ? 'contents' : 'info'));
+	const infoVisible = $derived(isPhone ? infoSheetOpen : infoOpen);
 
 	function formatDate(value: Date | string | null | undefined): string {
 		if (!value) return '—';
@@ -106,8 +111,64 @@
 	}
 
 	function toggleInfo() {
+		if (isPhone) {
+			infoSheetOpen = !infoSheetOpen;
+			return;
+		}
 		infoOpen = !infoOpen;
 		void saveSettings({ infoOpen });
+	}
+
+	async function markDoneAndNext() {
+		const result = await triage('done', [item.id]);
+		if (!result?.undoToken) return;
+
+		showUndoToast('Moved to Done', result.undoToken);
+		infoSheetOpen = false;
+		sidebarOpen = false;
+
+		const next = await nextInboxItem(item.id);
+		if (next) void goto(resolve('/(reader)/item/[id]', { id: next.id }));
+		else void goto(resolve('/(app)'));
+	}
+
+	async function togglePin() {
+		const currentlyPinned = item.pinned;
+		const result = await triage('pin', [item.id]);
+		if (!result?.undoToken) return;
+
+		showUndoToast(currentlyPinned ? 'Unpinned' : 'Pinned', result.undoToken);
+		await invalidateAll();
+	}
+
+	async function snoozeItem(at: Date) {
+		const result = await triage('snooze', [item.id], at);
+		if (!result?.undoToken) return;
+
+		showUndoToast(
+			`Snoozed until ${new Intl.DateTimeFormat(undefined, {
+				weekday: 'short',
+				month: 'short',
+				day: 'numeric',
+				hour: '2-digit',
+				minute: '2-digit'
+			}).format(at)}`,
+			result.undoToken
+		);
+		infoSheetOpen = false;
+		await invalidateAll();
+	}
+
+	async function moveToInbox() {
+		const result = await triage('inbox', [item.id]);
+		if (!result?.undoToken) return;
+
+		showUndoToast('Moved to Inbox', result.undoToken);
+		await invalidateAll();
+	}
+
+	function openSnoozeMenu() {
+		document.getElementById('reader-snooze')?.click();
 	}
 
 	function currentProgress(): number {
@@ -166,13 +227,21 @@
 	onMount(() => {
 		if (!read) void setRead(true);
 
+		const phoneQuery = window.matchMedia('(max-width: 767px)');
+		const updatePhone = () => (isPhone = phoneQuery.matches);
+		updatePhone();
+		phoneQuery.addEventListener('change', updatePhone);
+
 		const unregister = [
 			registerShortcut('u', backToInbox),
 			registerShortcut('Escape', backToInbox),
 			registerShortcut('shift+u', () => void setRead(false)),
 			registerShortcut('v', openOriginal),
 			registerShortcut('[', () => (sidebarOpen = !sidebarOpen)),
-			registerShortcut(']', toggleInfo)
+			registerShortcut(']', toggleInfo),
+			registerShortcut('e', () => void markDoneAndNext()),
+			registerShortcut('b', openSnoozeMenu),
+			registerShortcut('p', () => void togglePin())
 		];
 
 		void tick().then(() => {
@@ -191,6 +260,7 @@
 
 		return () => {
 			for (const stop of unregister) stop();
+			phoneQuery.removeEventListener('change', updatePhone);
 			clearTimeout(saveTimer);
 			void sendProgress(true);
 		};
@@ -202,6 +272,15 @@
 </svelte:head>
 
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
+	{#if isPhone && sidebarOpen}
+		<button
+			type="button"
+			class="fixed inset-0 z-20 bg-overlay md:hidden"
+			aria-label="Close sidebar"
+			onclick={() => (sidebarOpen = false)}
+		></button>
+	{/if}
+
 	<aside
 		class={[
 			'flex shrink-0 flex-col border-r border-border bg-side transition-[width] duration-200',
@@ -282,7 +361,48 @@
 
 			<span class="flex-1"></span>
 
-			<span class="px-2 text-[12px] text-faint tabular-nums" aria-label="Reading progress">
+			<div class="flex items-center gap-0.5">
+				<button
+					type="button"
+					class="grid size-[30px] place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-text focus:outline-none"
+					aria-label="Mark done"
+					title="Done and next (e)"
+					data-testid="reader-done"
+					onclick={() => void markDoneAndNext()}
+				>
+					<Icon name="check" size={15} />
+				</button>
+
+				<SnoozeMenu
+					id="reader-snooze"
+					onselect={(at: Date) => void snoozeItem(at)}
+					class="grid size-[30px] place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-text focus:outline-none"
+					ariaLabel="Snooze"
+					title="Snooze (b)"
+				>
+					<Icon name="clock" size={15} />
+				</SnoozeMenu>
+
+				<button
+					type="button"
+					class={[
+						'grid size-[30px] place-items-center rounded-[7px] text-muted hover:bg-hover hover:text-text focus:outline-none',
+						item.pinned && 'bg-hover text-accent'
+					]}
+					aria-label={item.pinned ? 'Unpin' : 'Pin'}
+					aria-pressed={item.pinned}
+					title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
+					data-testid="reader-pin"
+					onclick={() => void togglePin()}
+				>
+					<Icon name="pin" size={15} />
+				</button>
+			</div>
+
+			<span
+				class="hidden px-2 text-[12px] text-faint tabular-nums sm:inline"
+				aria-label="Reading progress"
+			>
 				{Math.round(progress * 100)}%
 			</span>
 
@@ -402,15 +522,48 @@
 		</div>
 	</main>
 
+	{#if isPhone && infoSheetOpen}
+		<button
+			type="button"
+			class="fixed inset-0 z-20 bg-overlay md:hidden"
+			aria-label="Close info panel"
+			onclick={() => (infoSheetOpen = false)}
+		></button>
+	{/if}
+
 	<aside
 		class={[
 			'shrink-0 overflow-hidden bg-side transition-[width] duration-200',
-			infoOpen
+			infoVisible
 				? 'w-[280px] border-l border-border max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:h-[62dvh] max-md:w-full max-md:rounded-t-2xl max-md:border-t max-md:border-l-0'
 				: 'w-0 border-l-0 max-md:hidden'
 		]}
+		data-testid="info-panel"
 	>
 		<div class="flex h-full w-[280px] flex-col p-3.5 max-md:w-full">
+			<div class="mb-2 flex items-center justify-between md:hidden">
+				<span class="text-[12px] font-medium text-text">Info</span>
+				<button
+					type="button"
+					class="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none"
+					aria-label="Close info panel"
+					onclick={() => (infoSheetOpen = false)}
+				>
+					<Icon name="close" size={14} />
+				</button>
+			</div>
+
+			{#if item.state === 'done'}
+				<button
+					type="button"
+					class="mb-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-bg px-2 text-[12px] font-medium text-text hover:border-muted focus:outline-none"
+					onclick={() => void moveToInbox()}
+				>
+					<Icon name="inbox" size={14} />
+					Move to inbox
+				</button>
+			{/if}
+
 			<div class="grid grid-cols-2 gap-1.5">
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external original URL -->
 				<a

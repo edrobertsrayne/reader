@@ -1,20 +1,31 @@
-import { and, desc, eq, lt, or } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm';
+import { now } from './clock.ts';
 import { db } from './db/index.ts';
 import { item, itemContent, type Item, type ItemContent } from './db/schema.ts';
 import type { ExtractedArticle } from './extract.ts';
 
 export const INBOX_PAGE_SIZE = 50;
 
+export type ListView = 'inbox' | 'saved' | 'done' | 'pinned' | 'all';
+
+export const LIST_VIEWS: ListView[] = ['inbox', 'saved', 'done', 'pinned', 'all'];
+
+export function parseListView(value: string | null | undefined): ListView {
+	return LIST_VIEWS.includes(value as ListView) ? (value as ListView) : 'inbox';
+}
+
 export type InboxPage = {
 	items: Item[];
 	nextCursor: string | null;
 };
 
-function encodeCursor(row: Item): string {
-	return `${row.enteredInboxAt.getTime()}_${row.id}`;
+type Cursor = { at: Date; id: string };
+
+function encodeCursor(row: Item, sortAt: Date): string {
+	return `${sortAt.getTime()}_${row.id}`;
 }
 
-function decodeCursor(cursor: string): { at: Date; id: string } | null {
+function decodeCursor(cursor: string): Cursor | null {
 	const separator = cursor.indexOf('_');
 	if (separator === -1) return null;
 
@@ -25,24 +36,52 @@ function decodeCursor(cursor: string): { at: Date; id: string } | null {
 	return { at: new Date(at), id };
 }
 
-export function listInbox(userId: string, cursor?: string | null): InboxPage {
+function viewFilter(view: ListView) {
+	switch (view) {
+		case 'inbox':
+			return eq(item.state, 'inbox');
+		case 'saved':
+			return isNotNull(item.savedAt);
+		case 'done':
+			return eq(item.state, 'done');
+		case 'pinned':
+			return eq(item.pinned, true);
+		case 'all':
+			return undefined;
+	}
+}
+
+/** The column a view is ordered by, mirroring the visible list. */
+function viewSort(view: ListView) {
+	return view === 'done' ? item.doneAt : item.enteredInboxAt;
+}
+
+function sortTime(row: Item, view: ListView): Date {
+	if (view === 'done') return row.doneAt ?? row.enteredInboxAt;
+	return row.enteredInboxAt;
+}
+
+export function listItems(
+	userId: string,
+	view: ListView = 'inbox',
+	cursor?: string | null
+): InboxPage {
+	const sort = viewSort(view);
 	const after = cursor ? decodeCursor(cursor) : null;
-	const where = after
-		? and(
-				eq(item.userId, userId),
-				eq(item.state, 'inbox'),
-				or(
-					lt(item.enteredInboxAt, after.at),
-					and(eq(item.enteredInboxAt, after.at), lt(item.id, after.id))
-				)
-			)
-		: and(eq(item.userId, userId), eq(item.state, 'inbox'));
+	const filters = [eq(item.userId, userId)];
+
+	const filter = viewFilter(view);
+	if (filter) filters.push(filter);
+
+	if (after) {
+		filters.push(or(lt(sort, after.at), and(eq(sort, after.at), lt(item.id, after.id)))!);
+	}
 
 	const rows = db
 		.select()
 		.from(item)
-		.where(where)
-		.orderBy(desc(item.enteredInboxAt), desc(item.id))
+		.where(and(...filters))
+		.orderBy(desc(sort), desc(item.id))
 		.limit(INBOX_PAGE_SIZE + 1)
 		.all();
 
@@ -51,12 +90,44 @@ export function listInbox(userId: string, cursor?: string | null): InboxPage {
 
 	return {
 		items,
-		nextCursor: hasMore && items.length > 0 ? encodeCursor(items[items.length - 1]) : null
+		nextCursor:
+			hasMore && items.length > 0
+				? encodeCursor(items[items.length - 1], sortTime(items[items.length - 1], view))
+				: null
 	};
 }
 
 export function getItemById(id: string): Item | null {
 	return db.select().from(item).where(eq(item.id, id)).get() ?? null;
+}
+
+/** The inbox row after `afterId` in list order, used when the reader finishes an article. */
+export function nextInboxItem(userId: string, afterId: string): Item | null {
+	const current = db
+		.select()
+		.from(item)
+		.where(and(eq(item.id, afterId), eq(item.userId, userId)))
+		.get();
+
+	const filters = [eq(item.userId, userId), eq(item.state, 'inbox')];
+	if (current) {
+		filters.push(
+			or(
+				lt(item.enteredInboxAt, current.enteredInboxAt),
+				and(eq(item.enteredInboxAt, current.enteredInboxAt), lt(item.id, current.id))
+			)!
+		);
+	}
+
+	return (
+		db
+			.select()
+			.from(item)
+			.where(and(...filters))
+			.orderBy(desc(item.enteredInboxAt), desc(item.id))
+			.limit(1)
+			.get() ?? null
+	);
 }
 
 export type ReaderItem = Item & { content: ItemContent | null };
@@ -77,7 +148,7 @@ export type SavedItem = { item: Item; created: boolean };
 
 /** Inserts a saved article or moves an existing one back to the top of the inbox. */
 export function upsertSavedItem(userId: string, url: string, normalizedUrl: string): SavedItem {
-	const now = new Date();
+	const at = now();
 
 	return db.transaction((tx) => {
 		const existing = tx
@@ -90,14 +161,15 @@ export function upsertSavedItem(userId: string, url: string, normalizedUrl: stri
 			const updated = tx
 				.update(item)
 				.set({
-					savedAt: now,
-					enteredInboxAt: now,
+					savedAt: at,
+					enteredInboxAt: at,
 					state: 'inbox',
 					snoozeUntil: null,
 					doneReason: null,
+					doneAt: null,
 					extractStatus: existing.extractStatus === 'failed' ? 'pending' : existing.extractStatus,
 					extractError: existing.extractStatus === 'failed' ? null : existing.extractError,
-					updatedAt: now
+					updatedAt: at
 				})
 				.where(eq(item.id, existing.id))
 				.returning()
@@ -114,13 +186,13 @@ export function upsertSavedItem(userId: string, url: string, normalizedUrl: stri
 				url,
 				normalizedUrl,
 				title: '',
-				savedAt: now,
-				enteredInboxAt: now,
+				savedAt: at,
+				enteredInboxAt: at,
 				state: 'inbox',
 				progress: 0,
 				extractStatus: 'pending',
-				createdAt: now,
-				updatedAt: now
+				createdAt: at,
+				updatedAt: at
 			})
 			.returning()
 			.get();
@@ -138,6 +210,8 @@ export function applyCanonicalUrl(
 	itemId: string,
 	canonicalUrl: string
 ): string | null {
+	const at = now();
+
 	return db.transaction((tx) => {
 		const current = tx
 			.select()
@@ -155,7 +229,7 @@ export function applyCanonicalUrl(
 
 		if (!target) {
 			tx.update(item)
-				.set({ normalizedUrl: canonicalUrl, updatedAt: new Date() })
+				.set({ normalizedUrl: canonicalUrl, updatedAt: at })
 				.where(eq(item.id, current.id))
 				.run();
 			return current.id;
@@ -166,6 +240,9 @@ export function applyCanonicalUrl(
 				savedAt: current.savedAt ?? target.savedAt,
 				enteredInboxAt: current.enteredInboxAt,
 				state: 'inbox',
+				snoozeUntil: null,
+				doneReason: null,
+				doneAt: null,
 				readAt: current.readAt ?? target.readAt,
 				progress: Math.max(current.progress, target.progress),
 				title: target.title || current.title,
@@ -176,7 +253,7 @@ export function applyCanonicalUrl(
 				wordCount: target.wordCount ?? current.wordCount,
 				extractStatus:
 					target.extractStatus === 'pending' ? current.extractStatus : target.extractStatus,
-				updatedAt: new Date()
+				updatedAt: at
 			})
 			.where(eq(item.id, target.id))
 			.run();
@@ -187,8 +264,9 @@ export function applyCanonicalUrl(
 }
 
 export function markItemRead(userId: string, itemId: string, read: boolean): void {
+	const at = now();
 	db.update(item)
-		.set({ readAt: read ? new Date() : null, updatedAt: new Date() })
+		.set({ readAt: read ? at : null, updatedAt: at })
 		.where(and(eq(item.id, itemId), eq(item.userId, userId)))
 		.run();
 }
@@ -196,13 +274,13 @@ export function markItemRead(userId: string, itemId: string, read: boolean): voi
 export function setItemProgress(userId: string, itemId: string, progress: number): void {
 	const bounded = Math.min(1, Math.max(0, progress));
 	db.update(item)
-		.set({ progress: bounded, updatedAt: new Date() })
+		.set({ progress: bounded, updatedAt: now() })
 		.where(and(eq(item.id, itemId), eq(item.userId, userId)))
 		.run();
 }
 
 export function updateExtracted(itemId: string, extracted: ExtractedArticle): void {
-	const now = new Date();
+	const at = now();
 
 	db.transaction((tx) => {
 		tx.update(item)
@@ -216,7 +294,7 @@ export function updateExtracted(itemId: string, extracted: ExtractedArticle): vo
 				publishedAt: extracted.publishedAt,
 				extractStatus: 'ok',
 				extractError: null,
-				updatedAt: now
+				updatedAt: at
 			})
 			.where(eq(item.id, itemId))
 			.run();
@@ -227,7 +305,7 @@ export function updateExtracted(itemId: string, extracted: ExtractedArticle): vo
 				html: extracted.contentHtml,
 				text: extracted.text,
 				extractor: extracted.extractor,
-				extractedAt: now
+				extractedAt: at
 			})
 			.onConflictDoUpdate({
 				target: itemContent.itemId,
@@ -235,7 +313,7 @@ export function updateExtracted(itemId: string, extracted: ExtractedArticle): vo
 					html: extracted.contentHtml,
 					text: extracted.text,
 					extractor: extracted.extractor,
-					extractedAt: now
+					extractedAt: at
 				}
 			})
 			.run();
@@ -247,7 +325,7 @@ export function markExtractFailed(itemId: string, message: string): void {
 		.set({
 			extractStatus: 'failed',
 			extractError: message,
-			updatedAt: new Date()
+			updatedAt: now()
 		})
 		.where(eq(item.id, itemId))
 		.run();
