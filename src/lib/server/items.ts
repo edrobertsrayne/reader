@@ -291,7 +291,8 @@ export function updateExtracted(itemId: string, extracted: ExtractedArticle): vo
 				excerpt: extracted.excerpt,
 				leadImageUrl: extracted.leadImage,
 				wordCount: extracted.wordCount,
-				publishedAt: extracted.publishedAt,
+				// Keep the feed's publication date when the article page does not declare one.
+				publishedAt: extracted.publishedAt ?? undefined,
 				extractStatus: 'ok',
 				extractError: null,
 				updatedAt: at
@@ -321,12 +322,28 @@ export function updateExtracted(itemId: string, extracted: ExtractedArticle): vo
 }
 
 export function markExtractFailed(itemId: string, message: string): void {
+	const row = getItemById(itemId);
+	const hasFeedSummary = row?.feedId
+		? Boolean(
+				db
+					.select({ itemId: itemContent.itemId })
+					.from(itemContent)
+					.where(eq(itemContent.itemId, itemId))
+					.get()
+			)
+		: false;
+
 	db.update(item)
-		.set({
-			extractStatus: 'failed',
-			extractError: message,
-			updatedAt: now()
-		})
+		.set(
+			hasFeedSummary
+				? {
+						// The feed's own summary is still readable; keep it and explain the extraction miss.
+						extractStatus: 'ok',
+						extractError: `Couldn't extract the full article (${message}). Showing the feed summary.`,
+						updatedAt: now()
+					}
+				: { extractStatus: 'failed', extractError: message, updatedAt: now() }
+		)
 		.where(eq(item.id, itemId))
 		.run();
 }
