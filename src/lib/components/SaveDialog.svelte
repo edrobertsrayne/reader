@@ -1,6 +1,13 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
-	import { OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
+	import {
+		ALERT_CLASS,
+		DIALOG_DESCRIPTION_CLASS,
+		DIALOG_TITLE_CLASS,
+		GHOST_BUTTON_CLASS,
+		INPUT_CLASS,
+		OUTLINE_BUTTON_CLASS
+	} from '#lib/ui.ts';
 	import { invalidateAll } from '$app/navigation';
 	import { deserialize } from '$app/forms';
 
@@ -60,15 +67,15 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
 		<Dialog.Content
-			class="fixed top-[18%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
+			class="fixed top-[18%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
 		>
-			<Dialog.Title class="text-[15px] font-semibold tracking-tight">Save article</Dialog.Title>
-			<Dialog.Description class="mt-1 text-[12px] leading-relaxed text-muted">
+			<Dialog.Title class={DIALOG_TITLE_CLASS}>Save article</Dialog.Title>
+			<Dialog.Description class={DIALOG_DESCRIPTION_CLASS}>
 				Paste a URL. It lands in your inbox immediately and is extracted in the background.
 			</Dialog.Description>
 
 			<form class="mt-4" onsubmit={submit}>
-				<label for="save-url" class="mb-1 block text-[11px] font-medium text-muted">URL</label>
+				<label for="save-url" class="mb-1 block text-sm font-medium text-muted">URL</label>
 				<input
 					id="save-url"
 					name="url"
@@ -78,24 +85,17 @@
 					spellcheck="false"
 					placeholder="https://example.com/article"
 					bind:value={url}
-					class="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-text placeholder:text-faint focus:border-accent focus:ring-0 focus:outline-none"
+					class={INPUT_CLASS}
 				/>
 
 				{#if error}
-					<p
-						class="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-[12px] text-accent"
-						role="alert"
-					>
+					<p class={[ALERT_CLASS, 'mt-3']} role="alert">
 						{error}
 					</p>
 				{/if}
 
 				<div class="mt-4 flex justify-end gap-2">
-					<Dialog.Close
-						class="h-8 rounded-md px-3 text-[12px] font-medium text-muted hover:bg-hover hover:text-text focus:outline-none"
-					>
-						Cancel
-					</Dialog.Close>
+					<Dialog.Close class={GHOST_BUTTON_CLASS}>Cancel</Dialog.Close>
 					<button
 						type="submit"
 						disabled={pending || url.trim().length === 0}

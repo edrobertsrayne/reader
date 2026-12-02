@@ -7,8 +7,8 @@
 
 {#if data.items.length === 0}
 	<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[18vh] text-center">
-		<p class="text-[13px] font-medium text-text">Your inbox is empty.</p>
-		<p class="mt-1 max-w-[300px] text-[12px] leading-relaxed text-muted">
+		<p class="text-base font-medium text-text">Your inbox is empty.</p>
+		<p class="mt-1 max-w-[300px] text-base leading-relaxed text-muted">
 			Saved articles and feed items will appear here.
 		</p>
 	</div>

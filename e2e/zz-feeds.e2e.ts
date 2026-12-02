@@ -85,7 +85,7 @@ test('subscribing by site URL imports ten items and creates a feed folder with i
 	await expect(page.getByTestId('feed-page')).toBeVisible();
 	await expect(page.getByTestId('inbox-row')).toHaveCount(10);
 
-	await sidebar.getByRole('button', { name: '+ Feed' }).click();
+	await sidebar.getByRole('button', { name: 'Feed', exact: true }).click();
 	await expect(dialog).toBeVisible();
 });
 

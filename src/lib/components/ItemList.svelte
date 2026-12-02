@@ -316,7 +316,7 @@
 </ul>
 {#if cursor}
 	<div bind:this={sentinel} class="mx-auto flex h-10 max-w-[896px] items-center justify-center">
-		{#if loading}<span class="text-[11px] text-faint">Loading…</span>{/if}
+		{#if loading}<span class="text-sm text-faint">Loading…</span>{/if}
 	</div>
 {/if}
 
@@ -325,10 +325,10 @@
 		class="fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-bg px-2 py-1.5 shadow-lg"
 		data-testid="bulk-bar"
 	>
-		<span class="px-2 text-[12px] text-muted">{bulk.size} selected</span>
+		<span class="px-2 text-base text-muted">{bulk.size} selected</span>
 		<button
 			type="button"
-			class="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-text hover:bg-hover focus:outline-none"
+			class="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-base font-medium text-text hover:bg-hover focus:outline-none"
 			onclick={() => triageSelection('done')}
 		>
 			<Icon name="check" size={14} />
@@ -337,7 +337,7 @@
 		<SnoozeMenu
 			id="bulk-snooze-trigger"
 			onselect={(at: Date) => void applyTriage('snooze', bulkIds, at)}
-			class="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-text hover:bg-hover focus:outline-none"
+			class="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-base font-medium text-text hover:bg-hover focus:outline-none"
 			ariaLabel="Snooze selected"
 		>
 			<Icon name="clock" size={14} />
@@ -345,7 +345,7 @@
 		</SnoozeMenu>
 		<button
 			type="button"
-			class="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-text hover:bg-hover focus:outline-none"
+			class="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-base font-medium text-text hover:bg-hover focus:outline-none"
 			onclick={() => triageSelection('pin')}
 		>
 			<Icon name="pin" size={14} />
@@ -353,7 +353,7 @@
 		</button>
 		<button
 			type="button"
-			class="h-8 rounded-full px-2.5 text-[12px] text-muted hover:bg-hover hover:text-text focus:outline-none"
+			class="h-8 rounded-full px-2.5 text-base text-muted hover:bg-hover hover:text-text focus:outline-none"
 			onclick={clearBulk}
 		>
 			Cancel

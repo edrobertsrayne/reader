@@ -89,7 +89,7 @@ test('a production build without FETCH_ALLOW_LOOPBACK refuses loopback fetches',
 		await page.getByRole('button', { name: 'Create account' }).click();
 		await expect(page).toHaveURL('/');
 
-		await page.getByRole('button', { name: '+ Article' }).click();
+		await page.getByRole('button', { name: 'Article', exact: true }).click();
 		const dialog = page.getByRole('dialog', { name: 'Save article' });
 		await dialog.getByLabel('URL').fill(`${FIXTURE_ORIGIN}/article`);
 		await dialog.getByRole('button', { name: 'Save article' }).click();

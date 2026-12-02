@@ -17,8 +17,8 @@
 	<div class="flex items-center gap-3">
 		<FeedIcon name={data.feed.title} faviconUrl={data.feed.faviconUrl} size={24} />
 		<div class="min-w-0 flex-1">
-			<h2 class="truncate text-[15px] font-semibold text-text">{data.feed.title}</h2>
-			<p class="text-[11px] text-muted">
+			<h2 class="truncate text-md font-semibold text-text">{data.feed.title}</h2>
+			<p class="text-sm text-muted">
 				{autoDone} · {data.items.length}{data.nextCursor ? '+' : ''} items
 				{#if data.feed.errorCount > 0}
 					· <span class="text-accent">{data.feed.errorCount} errors</span>
@@ -30,8 +30,8 @@
 
 	{#if data.items.length === 0}
 		<div class="flex flex-col items-center pt-[16vh] text-center">
-			<p class="text-[13px] font-medium text-text">No items from this feed yet.</p>
-			<p class="mt-1 max-w-[300px] text-[12px] leading-relaxed text-muted">
+			<p class="text-base font-medium text-text">No items from this feed yet.</p>
+			<p class="mt-1 max-w-[300px] text-base leading-relaxed text-muted">
 				New posts will land in your inbox and appear here too.
 			</p>
 		</div>

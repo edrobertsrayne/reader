@@ -37,7 +37,7 @@ test('a and the sidebar button open the save dialog', async ({ page }) => {
 	await saveDialog(page).getByRole('button', { name: 'Cancel' }).click();
 	await expect(saveDialog(page)).toBeHidden();
 
-	await page.getByRole('button', { name: '+ Article' }).click();
+	await page.getByRole('button', { name: 'Article', exact: true }).click();
 	await expect(saveDialog(page)).toBeVisible();
 	await expect(saveDialog(page).getByLabel('URL')).toBeVisible();
 });

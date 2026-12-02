@@ -1,6 +1,14 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
+	import {
+		ALERT_CLASS,
+		DIALOG_DESCRIPTION_CLASS,
+		DIALOG_TITLE_CLASS,
+		GHOST_BUTTON_CLASS,
+		INPUT_CLASS,
+		NOTICE_CLASS,
+		OUTLINE_BUTTON_CLASS
+	} from '#lib/ui.ts';
 	import { Dialog } from 'bits-ui';
 	import { invalidateAll } from '$app/navigation';
 	import { registerShortcut } from '#lib/keyboard.ts';
@@ -173,17 +181,17 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
 		<Dialog.Content
-			class="fixed top-[18%] left-1/2 z-50 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 rounded-xl border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
+			class="fixed top-[18%] left-1/2 z-50 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
 		>
-			<Dialog.Title class="text-[15px] font-semibold tracking-tight">Add feed</Dialog.Title>
-			<Dialog.Description class="mt-1 text-[12px] leading-relaxed text-muted">
+			<Dialog.Title class={DIALOG_TITLE_CLASS}>Add feed</Dialog.Title>
+			<Dialog.Description class={DIALOG_DESCRIPTION_CLASS}>
 				Paste a feed or site URL. The latest ten posts land in your inbox and new ones arrive on
 				their own.
 			</Dialog.Description>
 
 			<form class="mt-4" onsubmit={submit}>
 				{#if choices.length === 0}
-					<label for="feed-url" class="mb-1 block text-[11px] font-medium text-muted">
+					<label for="feed-url" class="mb-1 block text-sm font-medium text-muted">
 						Feed or site URL
 					</label>
 					<input
@@ -195,14 +203,14 @@
 						spellcheck="false"
 						placeholder="https://example.com"
 						bind:value={url}
-						class="h-9 w-full rounded-md border border-border bg-bg px-3 text-[13px] text-text placeholder:text-faint focus:border-accent focus:ring-0 focus:outline-none"
+						class={INPUT_CLASS}
 					/>
 				{:else}
-					<p class="mb-1.5 text-[11px] font-medium text-muted">This site has several feeds</p>
+					<p class="mb-1.5 text-sm font-medium text-muted">This site has several feeds</p>
 					<div class="space-y-1">
 						{#each choices as choice (choice.url)}
 							<label
-								class="flex cursor-pointer items-start gap-2 rounded-md border border-border px-2.5 py-2 text-[12px] hover:bg-hover"
+								class="flex cursor-pointer items-start gap-2 rounded-md border border-border px-2.5 py-2 text-base hover:bg-hover"
 							>
 								<input
 									type="radio"
@@ -216,14 +224,14 @@
 									<span class="block truncate font-medium text-text">
 										{choice.title || choice.url}
 									</span>
-									<span class="block truncate text-[11px] text-muted">{choice.url}</span>
+									<span class="block truncate text-sm text-muted">{choice.url}</span>
 								</span>
 							</label>
 						{/each}
 					</div>
 					<button
 						type="button"
-						class="mt-2 text-[11px] text-muted hover:text-text hover:underline"
+						class="mt-2 text-sm text-muted hover:text-text hover:underline"
 						onclick={chooseAgain}
 					>
 						Use a different URL
@@ -231,35 +239,26 @@
 				{/if}
 
 				{#if duplicate}
-					<p
-						class="mt-3 rounded-md border border-border bg-hover px-3 py-2 text-[12px] text-body"
-						role="status"
-					>
+					<p class={[NOTICE_CLASS, 'mt-3']} role="status">
 						{duplicate}
 					</p>
 				{/if}
 
 				{#if error}
-					<p
-						class="mt-3 rounded-md border border-accent/40 bg-accent/5 px-3 py-2 text-[12px] text-accent"
-						role="alert"
-					>
+					<p class={[ALERT_CLASS, 'mt-3']} role="alert">
 						{error}
 					</p>
 				{/if}
 
 				{#if report}
-					<div
-						class="mt-3 rounded-md border border-border bg-hover px-3 py-2 text-[12px] text-body"
-						data-testid="opml-report"
-					>
+					<div class={[NOTICE_CLASS, 'mt-3']} data-testid="opml-report">
 						<p>
 							Imported {report.imported.length}
 							{report.imported.length === 1 ? 'feed' : 'feeds'} · skipped {report.duplicates.length}
 							duplicate{report.duplicates.length === 1 ? '' : 's'} · failed {report.failures.length}
 						</p>
 						{#if report.failures.length > 0}
-							<ul class="mt-1.5 space-y-0.5 text-[11px] text-muted">
+							<ul class="mt-1.5 space-y-0.5 text-sm text-muted">
 								{#each report.failures as failure (failure.url)}
 									<li class="truncate" title={failure.message}>
 										{failure.message} <span class="text-faint">{failure.url}</span>
@@ -273,18 +272,14 @@
 				<div class="mt-4 flex items-center gap-2">
 					<button
 						type="button"
-						class="text-[12px] text-accent hover:underline focus:outline-none disabled:opacity-50"
+						class="text-base text-accent hover:underline focus:outline-none disabled:opacity-50"
 						disabled={pending}
 						onclick={() => fileInput?.click()}
 					>
 						{importing ? 'Importing…' : 'Import OPML…'}
 					</button>
 					<span class="flex-1"></span>
-					<Dialog.Close
-						class="h-8 rounded-md px-3 text-[12px] font-medium text-muted hover:bg-hover hover:text-text focus:outline-none"
-					>
-						Cancel
-					</Dialog.Close>
+					<Dialog.Close class={GHOST_BUTTON_CLASS}>Cancel</Dialog.Close>
 					<button
 						type="submit"
 						disabled={pending || (choices.length === 0 && url.trim().length === 0)}

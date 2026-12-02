@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { Dialog } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
+	import { ICON_BUTTON_CLASS } from '#lib/ui.ts';
 	import SidebarContent from '#lib/components/SidebarContent.svelte';
 	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
 	import { authClient } from '#lib/auth-client.ts';
@@ -148,17 +149,17 @@
 		<header class="flex h-[52px] shrink-0 items-center gap-2 border-b border-border px-3 md:px-5">
 			<button
 				type="button"
-				class="grid size-8 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none md:hidden"
+				class={[ICON_BUTTON_CLASS, 'md:hidden']}
 				aria-label="Open navigation"
 				onclick={() => (drawerOpen = true)}
 			>
-				<Icon name="menu" size={17} />
+				<Icon name="menu" size={16} />
 			</button>
-			<h1 class="text-[13px] font-medium">{title}</h1>
+			<h1 class="text-md font-semibold tracking-tight">{title}</h1>
 			<span class="flex-1"></span>
 			<button
 				type="button"
-				class="grid size-8 place-items-center rounded-md text-[12px] text-muted hover:bg-hover hover:text-text focus:outline-none"
+				class={ICON_BUTTON_CLASS}
 				aria-label="Keyboard shortcuts"
 				title="Keyboard shortcuts (?)"
 				onclick={() => (helpOpen = true)}

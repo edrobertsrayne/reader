@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { GHOST_BUTTON_CLASS, INPUT_CLASS, OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -45,19 +46,19 @@
 </svelte:head>
 
 <div class="mx-auto max-w-[560px] px-5 py-8">
-	<h2 class="text-[15px] font-semibold text-text">Settings</h2>
-	<p class="mt-1 text-[12px] text-muted">
+	<h2 class="text-lg font-semibold tracking-tight text-text">Settings</h2>
+	<p class="mt-1 text-base text-muted">
 		Snooze presets are calculated in this timezone, including across daylight-saving changes.
 	</p>
 
 	<form
-		class="mt-6 rounded-xl border border-border bg-bg p-4"
+		class="mt-6 rounded-lg border border-border bg-bg p-4"
 		onsubmit={(event) => {
 			event.preventDefault();
 			void save();
 		}}
 	>
-		<label class="block text-[12px] font-medium text-text" for="timezone">Timezone</label>
+		<label class="block text-base font-medium text-text" for="timezone">Timezone</label>
 		<input
 			id="timezone"
 			name="timezone"
@@ -65,7 +66,7 @@
 			list="timezone-options"
 			autocomplete="off"
 			spellcheck="false"
-			class="mt-1.5 h-9 w-full rounded-md border border-border bg-bg px-2.5 font-mono text-[12px] text-text focus:border-accent focus:ring-0 focus:outline-none"
+			class={[INPUT_CLASS, 'mt-1.5 font-mono']}
 		/>
 		<datalist id="timezone-options">
 			<option value="Europe/London"></option>
@@ -77,23 +78,15 @@
 		</datalist>
 
 		<div class="mt-3 flex items-center gap-2">
-			<button
-				type="submit"
-				disabled={status === 'saving'}
-				class="h-8 rounded-md border border-border bg-bg px-3 text-[12px] font-medium text-text hover:border-muted focus:outline-none disabled:opacity-60"
-			>
+			<button type="submit" disabled={status === 'saving'} class={OUTLINE_BUTTON_CLASS}>
 				Save
 			</button>
-			<button
-				type="button"
-				class="h-8 rounded-md px-2.5 text-[12px] text-muted hover:bg-hover hover:text-text focus:outline-none"
-				onclick={useBrowserTimezone}
-			>
+			<button type="button" class={GHOST_BUTTON_CLASS} onclick={useBrowserTimezone}>
 				Use this browser's timezone
 			</button>
 			{#if message}
 				<span
-					class="ml-auto text-[12px]"
+					class="ml-auto text-base"
 					class:text-accent={status === 'saved'}
 					class:text-muted={status !== 'saved'}
 					role="status"

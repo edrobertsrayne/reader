@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
+	import { DIALOG_DESCRIPTION_CLASS, DIALOG_TITLE_CLASS, ICON_BUTTON_CLASS } from '#lib/ui.ts';
 	import { Dialog } from 'bits-ui';
 
 	type Props = { open: boolean };
@@ -53,34 +55,29 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-overlay" />
 		<Dialog.Content
-			class="fixed top-1/2 left-1/2 z-50 max-h-[85vh] w-[min(92vw,620px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-bg p-5 shadow-xl"
+			class="fixed top-1/2 left-1/2 z-50 max-h-[85vh] w-[min(92vw,620px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-bg p-5 text-text shadow-xl"
 		>
 			<div class="flex items-start justify-between">
 				<div>
-					<Dialog.Title class="text-[15px] font-semibold text-text">
-						Keyboard shortcuts
-					</Dialog.Title>
-					<Dialog.Description class="mt-0.5 text-[12px] text-muted">
+					<Dialog.Title class={DIALOG_TITLE_CLASS}>Keyboard shortcuts</Dialog.Title>
+					<Dialog.Description class={DIALOG_DESCRIPTION_CLASS}>
 						Every triage action is also available from the mouse.
 					</Dialog.Description>
 				</div>
-				<Dialog.Close
-					class="grid size-7 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none"
-					aria-label="Close shortcuts"
-				>
-					✕
+				<Dialog.Close class={ICON_BUTTON_CLASS} aria-label="Close shortcuts">
+					<Icon name="close" size={16} />
 				</Dialog.Close>
 			</div>
 
 			<div class="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
 				{#each groups as group (group.title)}
 					<section>
-						<h2 class="text-[10px] font-semibold tracking-[0.08em] text-faint uppercase">
+						<h2 class="section-label">
 							{group.title}
 						</h2>
 						<dl class="mt-1.5 space-y-1">
 							{#each group.items as [keys, label] (keys)}
-								<div class="flex items-center justify-between gap-3 text-[12px]">
+								<div class="flex items-center justify-between gap-3 text-base">
 									<dt class="text-muted">{label}</dt>
 									<dd class="flex shrink-0 gap-1">
 										{#each keys.split(' / ') as key (key)}
