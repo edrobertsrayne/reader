@@ -79,7 +79,7 @@ export async function saveArticle(userId: string, input: string): Promise<SaveOu
 	}
 
 	const itemUrl = chooseCanonicalUrl(normalized, canonical);
-	const saved = upsertSavedItem(userId, originalUrl(input, normalized), itemUrl);
+	const saved = upsertSavedItem(userId, originalUrl(input, normalized), itemUrl, pageTitle);
 	enqueueExtraction(saved.item.id);
 
 	return {
