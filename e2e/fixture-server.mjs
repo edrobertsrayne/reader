@@ -5,6 +5,14 @@ const PRIVATE_PORT = PORT + 1;
 let privateHits = 0;
 let renderPrivateAttempts = 0;
 let renderImageHits = 0;
+/** @type {Array<{guid: string, title: string, link: string, summary: string}>} */
+let rssExtras = [];
+let rssEdited = false;
+let rssVersion = 0;
+let rssRequests = 0;
+let etagRequests = 0;
+let etagNotModified = 0;
+let flakyFail = false;
 
 const IMAGE = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360"><rect width="640" height="360" fill="#3d5a80"/><circle cx="320" cy="180" r="90" fill="#93abc9"/></svg>`;
 
@@ -137,6 +145,136 @@ function send(response, status, type, body) {
 	response.end(body);
 }
 
+const BASE = `http://127.0.0.1:${PORT}`;
+
+const BASE_RSS_ITEMS = Array.from({ length: 10 }, (_, index) => ({
+	guid: `rss-${index + 1}`,
+	title: `Feed Post ${index + 1}`,
+	link: `/feed-article/${index + 1}`,
+	summary: `<p>Feed summary ${index + 1}</p>`
+}));
+
+const BASE_ATOM_ITEMS = Array.from({ length: 2 }, (_, index) => ({
+	id: `atom-${index + 1}`,
+	title: `Atom Post ${index + 1}`,
+	link: `/feed-article/atom-${index + 1}`,
+	summary: `<p>Atom summary ${index + 1}</p>`
+}));
+
+/**
+ * @param {{guid: string, title: string, link: string, summary: string}} item
+ */
+function rssItem(item) {
+	return `<item>
+<title>${item.title}</title>
+<link>${BASE}${item.link}</link>
+<guid>${item.guid}</guid>
+<pubDate>Mon, 30 Nov 2026 0${item.guid.length % 9}:00:00 GMT</pubDate>
+<description><![CDATA[${item.summary}]]></description>
+</item>`;
+}
+
+function currentRssItems() {
+	const base = BASE_RSS_ITEMS.map((item) =>
+		rssEdited && item.guid === 'rss-1' ? { ...item, title: 'Feed Post 1 (edited)' } : item
+	);
+	return [...rssExtras, ...base];
+}
+
+function rssDocument() {
+	return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>Fixture Feed</title>
+<link>${BASE}/feeds/site</link>
+<description>A feed fixture</description>
+<atom:link rel="self" href="${BASE}/feeds/rss.xml" />
+${currentRssItems().map(rssItem).join('\n')}
+</channel>
+</rss>`;
+}
+
+function atomDocument() {
+	return `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+<title>Fixture Atom</title>
+<id>${BASE}/feeds/atom.xml</id>
+<updated>2026-11-30T10:00:00Z</updated>
+<link rel="self" href="${BASE}/feeds/atom.xml" />
+<link rel="alternate" href="${BASE}/feeds/site-two" />
+<icon>${BASE}/feeds/icon.svg</icon>
+${BASE_ATOM_ITEMS.map(
+	(item) => `<entry>
+<title>${item.title}</title>
+<id>tag:fixture,2026:${item.id}</id>
+<updated>2026-11-30T09:00:00Z</updated>
+<link rel="alternate" href="${BASE}${item.link}" />
+<content type="html">&lt;p&gt;${item.summary.replace(/<[^>]+>/g, '')}&lt;/p&gt;</content>
+</entry>`
+).join('\n')}
+</feed>`;
+}
+
+function jsonDocument() {
+	return JSON.stringify({
+		version: 'https://jsonfeed.org/version/1.1',
+		title: 'Fixture JSON',
+		home_page_url: `${BASE}/feeds/site-two`,
+		feed_url: `${BASE}/feeds/json.json`,
+		favicon: `${BASE}/feeds/icon.svg`,
+		items: [1, 2].map((index) => ({
+			id: `json-${index}`,
+			url: `${BASE}/feed-article/json-${index}`,
+			title: `JSON Post ${index}`,
+			content_html: `<p>JSON summary ${index}</p>`,
+			date_published: `2026-11-30T0${index}:00:00Z`
+		}))
+	});
+}
+
+function flakyDocument() {
+	return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>Fixture Flaky</title>
+<link>${BASE}/feeds/site-two</link>
+<description>Sometimes broken</description>
+${[1, 2]
+	.map(
+		(index) =>
+			`<item><title>Flaky Post ${index}</title><link>${BASE}/feed-article/flaky-${index}</link><guid>flaky-${index}</guid><description><![CDATA[<p>Flaky summary</p>]]></description></item>`
+	)
+	.join('\n')}
+</channel></rss>`;
+}
+
+function etagDocument() {
+	return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+<title>Fixture ETag</title>
+<link>${BASE}/feeds/site</link>
+<description>Conditional GET fixture</description>
+${[1, 2]
+	.map(
+		(index) =>
+			`<item><title>ETag Post ${index}</title><link>${BASE}/feed-article/etag-${index}</link><guid>etag-${index}</guid><description><![CDATA[<p>ETag summary</p>]]></description></item>`
+	)
+	.join('\n')}
+</channel></rss>`;
+}
+
+const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#3d5a80"/><circle cx="32" cy="32" r="18" fill="#93abc9"/></svg>`;
+
+/**
+ * @param {import('node:http').ServerResponse} response
+ * @param {number} status
+ * @param {Record<string, string>} headers
+ * @param {string} [body]
+ */
+function sendWithHeaders(response, status, headers, body) {
+	response.writeHead(status, headers);
+	response.end(body);
+}
+
 const TRIAGE_TITLES = [
 	'Triage One',
 	'Triage Two',
@@ -161,6 +299,159 @@ const server = createServer((request, response) => {
 			200,
 			'text/html; charset=utf-8',
 			page({ title: TRIAGE_TITLES[index], body: articleBody(false) })
+		);
+	}
+
+	const feedArticle = url.pathname.match(/^\/feed-article\/([a-z0-9-]+)$/i);
+	if (feedArticle) {
+		return send(
+			response,
+			200,
+			'text/html; charset=utf-8',
+			page({ title: `Feed Article ${feedArticle[1]}`, body: articleBody(false) })
+		);
+	}
+
+	if (url.pathname.startsWith('/feeds/control/')) {
+		const action = url.pathname.slice('/feeds/control/'.length);
+		if (action === 'reset') {
+			rssExtras = [];
+			rssEdited = false;
+			rssVersion = 0;
+			rssRequests = 0;
+			etagRequests = 0;
+			etagNotModified = 0;
+			flakyFail = false;
+			return send(response, 200, 'application/json', JSON.stringify({ ok: true }));
+		}
+		if (action === 'add') {
+			rssVersion += 1;
+			rssExtras.unshift({
+				guid: `new-${rssVersion}`,
+				title: `Feed New Entry ${rssVersion}`,
+				link: `/feed-article/new-${rssVersion}`,
+				summary: `<p>New feed summary ${rssVersion}</p>`
+			});
+			return send(response, 200, 'application/json', JSON.stringify({ ok: true }));
+		}
+		if (action === 'add-saved') {
+			rssVersion += 1;
+			rssExtras.unshift({
+				guid: `saved-${rssVersion}`,
+				title: 'A Saved Article From The Feed',
+				link: '/article',
+				summary: '<p>This URL is already saved.</p>'
+			});
+			return send(response, 200, 'application/json', JSON.stringify({ ok: true }));
+		}
+		if (action === 'rename') {
+			rssVersion += 1;
+			rssEdited = true;
+			return send(response, 200, 'application/json', JSON.stringify({ ok: true }));
+		}
+		if (action === 'fail') {
+			flakyFail = true;
+			return send(response, 200, 'application/json', JSON.stringify({ ok: true }));
+		}
+		if (action === 'stats') {
+			return send(
+				response,
+				200,
+				'application/json',
+				JSON.stringify({ rssRequests, etagRequests, etagNotModified, rssVersion })
+			);
+		}
+		return send(response, 404, 'application/json', JSON.stringify({ ok: false }));
+	}
+
+	if (url.pathname === '/feeds/site' || url.pathname === '/feeds/site-two') {
+		const two = url.pathname === '/feeds/site-two';
+		const links = two
+			? `<link rel="alternate" type="application/rss+xml" title="Fixture Feed" href="/feeds/rss.xml">
+<link rel="alternate" type="application/atom+xml" title="Fixture Atom" href="/feeds/atom.xml">`
+			: `<link rel="alternate" type="application/rss+xml" title="Fixture Feed" href="/feeds/rss.xml">`;
+		const body = `<!doctype html><html><head><meta charset="utf-8"><title>${two ? 'Two Feeds' : 'Fixture Feed'}</title>
+<link rel="icon" type="image/svg+xml" href="/feeds/icon.svg">
+${links}</head><body><h1>${two ? 'Two Feeds' : 'Fixture Feed'}</h1></body></html>`;
+		return send(response, 200, 'text/html; charset=utf-8', body);
+	}
+
+	if (url.pathname === '/feeds/rss.xml') {
+		rssRequests += 1;
+		const etag = `"rss-${rssVersion}-${rssEdited}"`;
+		if (request.headers['if-none-match'] === etag) {
+			return sendWithHeaders(response, 304, { etag, 'cache-control': 'no-store' });
+		}
+		return sendWithHeaders(
+			response,
+			200,
+			{
+				'content-type': 'application/rss+xml; charset=utf-8',
+				'cache-control': 'no-store',
+				etag
+			},
+			rssDocument()
+		);
+	}
+
+	if (url.pathname === '/feeds/atom.xml') {
+		return sendWithHeaders(
+			response,
+			200,
+			{ 'content-type': 'application/atom+xml; charset=utf-8', 'cache-control': 'no-store' },
+			atomDocument()
+		);
+	}
+
+	if (url.pathname === '/feeds/json.json') {
+		return sendWithHeaders(
+			response,
+			200,
+			{ 'content-type': 'application/feed+json; charset=utf-8', 'cache-control': 'no-store' },
+			jsonDocument()
+		);
+	}
+
+	if (url.pathname === '/feeds/etag.xml') {
+		etagRequests += 1;
+		const etag = '"etag-fixed"';
+		if (request.headers['if-none-match'] === etag) {
+			etagNotModified += 1;
+			return sendWithHeaders(response, 304, { etag, 'cache-control': 'no-store' });
+		}
+		return sendWithHeaders(
+			response,
+			200,
+			{
+				'content-type': 'application/rss+xml; charset=utf-8',
+				'cache-control': 'no-store',
+				etag
+			},
+			etagDocument()
+		);
+	}
+
+	if (url.pathname === '/feeds/flaky.xml') {
+		if (flakyFail)
+			return send(response, 500, 'text/html; charset=utf-8', '<html><body>Feed down</body></html>');
+		return sendWithHeaders(
+			response,
+			200,
+			{ 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': 'no-store' },
+			flakyDocument()
+		);
+	}
+
+	if (url.pathname === '/feeds/broken.xml') {
+		return send(response, 500, 'text/html; charset=utf-8', '<html><body>Feed down</body></html>');
+	}
+
+	if (url.pathname === '/feeds/icon.svg') {
+		return sendWithHeaders(
+			response,
+			200,
+			{ 'content-type': 'image/svg+xml', 'cache-control': 'no-store' },
+			ICON_SVG
 		);
 	}
 

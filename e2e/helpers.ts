@@ -116,6 +116,13 @@ export async function clockNow(page: Page): Promise<Date> {
 export async function advanceClock(page: Page, ms: number): Promise<void> {
 	const response = await page.request.post('/api/test/clock', { data: { advanceMs: ms } });
 	expect(response.ok()).toBe(true);
+
+	// One pass drains at most ten jobs. Subscription extraction can fill that queue before a poll
+	// or expiry job that is due, so keep nudging the runner while more work is waiting.
+	for (let pass = 0; pass < 5; pass++) {
+		const drain = await page.request.post('/api/test/clock', { data: { advanceMs: 0 } });
+		expect(drain.ok()).toBe(true);
+	}
 }
 
 /** Test build only: returns the clock to real time. */
