@@ -1,5 +1,7 @@
 import { isIP } from 'node:net';
 import { lookup } from 'node:dns/promises';
+import type { LookupFunction } from 'node:net';
+import { Agent, fetch as undiciFetch, type Response as UndiciResponse } from 'undici';
 import { FETCH_ALLOW_LOOPBACK } from '$app/env/private';
 
 export const USER_AGENT = 'reader/0.1 (+self-hosted)';
@@ -156,6 +158,17 @@ function isAllowedLoopback(url: URL): boolean {
 	return allowed.length > 0 && url.host.toLowerCase() === allowed;
 }
 
+/** The hostname half of the test allow-list, if one is configured. */
+function allowedLoopbackHostname(): string | null {
+	const allowed = FETCH_ALLOW_LOOPBACK.trim().toLowerCase();
+	if (!allowed) return null;
+	try {
+		return new URL(`http://${allowed}`).hostname.replace(/^\[|\]$/g, '');
+	} catch {
+		return null;
+	}
+}
+
 async function assertPublicHost(hostname: string, url: URL): Promise<void> {
 	if (isAllowedLoopback(url)) return;
 
@@ -205,22 +218,21 @@ export async function assertPublicTarget(url: URL): Promise<void> {
 }
 
 async function readCapped(
-	response: Response,
+	response: UndiciResponse,
 	maxBytes: number,
 	headLimit: number | undefined
-): Promise<string> {
+): Promise<Buffer> {
 	const declared = Number(response.headers.get('content-length') ?? NaN);
 	if (Number.isFinite(declared) && declared > maxBytes && headLimit === undefined) {
 		await response.body?.cancel();
 		throw new Error(`Response too large (${declared} bytes)`);
 	}
-	if (!response.body) return '';
+	if (!response.body) return Buffer.alloc(0);
 
 	const reader = response.body.getReader();
-	const decoder = new TextDecoder('utf-8', { fatal: false });
 	const cap = headLimit ?? maxBytes;
+	const chunks: Buffer[] = [];
 	let total = 0;
-	let out = '';
 
 	try {
 		for (;;) {
@@ -229,39 +241,11 @@ async function readCapped(
 
 			total += value.byteLength;
 			if (total > cap) {
-				out += decoder.decode(value.subarray(0, value.byteLength - (total - cap)), {
-					stream: true
-				});
-				await reader.cancel();
-				break;
-			}
-			out += decoder.decode(value, { stream: true });
-		}
-
-		return out + decoder.decode();
-	} finally {
-		reader.releaseLock();
-	}
-}
-
-async function readCappedBytes(response: Response, maxBytes: number): Promise<Buffer> {
-	const declared = Number(response.headers.get('content-length') ?? NaN);
-	if (Number.isFinite(declared) && declared > maxBytes) {
-		await response.body?.cancel();
-		throw new Error(`Response too large (${declared} bytes)`);
-	}
-	if (!response.body) return Buffer.alloc(0);
-
-	const reader = response.body.getReader();
-	const chunks: Buffer[] = [];
-	let total = 0;
-
-	try {
-		for (;;) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			total += value.byteLength;
-			if (total > maxBytes) {
+				if (headLimit !== undefined) {
+					chunks.push(Buffer.from(value.subarray(0, value.byteLength - (total - cap))));
+					await reader.cancel();
+					break;
+				}
 				await reader.cancel();
 				throw new Error(`Response too large (>${maxBytes} bytes)`);
 			}
@@ -281,6 +265,7 @@ function translateFetchError(error: unknown): never {
 	) {
 		throw error;
 	}
+	if (error instanceof TypeError && error.cause instanceof UrlBlockedError) throw error.cause;
 	if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
 		throw timeoutError();
 	}
@@ -293,7 +278,7 @@ async function requestValidated(
 	input: string,
 	controller: AbortController,
 	options: FetchOptions
-): Promise<{ response: Response; finalUrl: URL }> {
+): Promise<{ response: UndiciResponse; finalUrl: URL }> {
 	let current: URL;
 	try {
 		current = new URL(input);
@@ -315,11 +300,13 @@ async function requestValidated(
 	for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
 		await assertPublicHost(current.hostname, current);
 
-		const response = await fetch(current, {
+		// The dispatcher pins the connection to the addresses validated by its own lookup.
+		const response = await undiciFetch(current, {
 			redirect: 'manual',
 			credentials: 'omit',
 			signal: controller.signal,
-			headers
+			headers,
+			dispatcher
 		});
 
 		if ([301, 302, 303, 307, 308].includes(response.status)) {
@@ -337,29 +324,20 @@ async function requestValidated(
 	throw new FetchUnreachableError('Too many redirects');
 }
 
-/**
- * Fetches a user-supplied URL through the only outbound path in the app. Refuses private,
- * loopback, link-local and unique-local addresses, re-checked on every redirect hop. Caps the
- * whole chain at 15 seconds and the body at 5 MB.
- */
-export async function fetchPage(input: string, options: FetchOptions = {}): Promise<FetchedPage> {
+/** Runs one validated fetch with a shared timeout and translates every failure. */
+async function requestWith<T>(
+	input: string,
+	options: FetchOptions,
+	read: (response: UndiciResponse) => Promise<T>
+): Promise<{ response: UndiciResponse; finalUrl: URL; value: T }> {
 	const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
-	const maxBytes = options.maxBytes ?? FETCH_MAX_BYTES;
 	const controller = new AbortController();
 	const timeout = setTimeout(() => controller.abort(timeoutError()), timeoutMs);
 
 	try {
 		const { response, finalUrl } = await requestValidated(input, controller, options);
-		const body = await readCapped(response, maxBytes, options.headLimit);
-
-		return {
-			finalUrl,
-			status: response.status,
-			contentType: response.headers.get('content-type'),
-			body,
-			etag: response.headers.get('etag'),
-			lastModified: response.headers.get('last-modified')
-		};
+		const value = await read(response);
+		return { response, finalUrl, value };
 	} catch (error) {
 		translateFetchError(error);
 	} finally {
@@ -367,28 +345,40 @@ export async function fetchPage(input: string, options: FetchOptions = {}): Prom
 	}
 }
 
+/**
+ * Fetches a user-supplied URL through the only outbound path in the app. Refuses private,
+ * loopback, link-local and unique-local addresses, re-checked on every redirect hop, and pins the
+ * connection to the checked address. Caps the whole chain at 15 seconds and the body at 5 MB.
+ */
+export async function fetchPage(input: string, options: FetchOptions = {}): Promise<FetchedPage> {
+	const maxBytes = options.maxBytes ?? FETCH_MAX_BYTES;
+	const { response, finalUrl, value } = await requestWith(input, options, (target) =>
+		readCapped(target, maxBytes, options.headLimit)
+	);
+
+	return {
+		finalUrl,
+		status: response.status,
+		contentType: response.headers.get('content-type'),
+		body: value.toString('utf8'),
+		etag: response.headers.get('etag'),
+		lastModified: response.headers.get('last-modified')
+	};
+}
+
 /** The binary sibling of `fetchPage`, used for favicons. Shares every address and size check. */
 export async function fetchBytes(input: string, options: FetchOptions = {}): Promise<FetchedBytes> {
-	const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
 	const maxBytes = options.maxBytes ?? FETCH_MAX_BYTES;
-	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(timeoutError()), timeoutMs);
+	const { response, finalUrl, value } = await requestWith(input, options, (target) =>
+		readCapped(target, maxBytes, undefined)
+	);
 
-	try {
-		const { response, finalUrl } = await requestValidated(input, controller, options);
-		const bytes = await readCappedBytes(response, maxBytes);
-
-		return {
-			finalUrl,
-			status: response.status,
-			contentType: response.headers.get('content-type'),
-			bytes,
-			etag: response.headers.get('etag'),
-			lastModified: response.headers.get('last-modified')
-		};
-	} catch (error) {
-		translateFetchError(error);
-	} finally {
-		clearTimeout(timeout);
-	}
+	return {
+		finalUrl,
+		status: response.status,
+		contentType: response.headers.get('content-type'),
+		bytes: value,
+		etag: response.headers.get('etag'),
+		lastModified: response.headers.get('last-modified')
+	};
 }

@@ -456,6 +456,21 @@ ${links}</head><body><h1>${two ? 'Two Feeds' : 'Fixture Feed'}</h1></body></html
 		);
 	}
 
+	if (url.pathname === '/feeds/noguid.xml') {
+		const items = [1, 2]
+			.map(
+				(index) =>
+					`<item><title>No GUID Post ${index}</title><link>${BASE}/canonical-feed-article?source=noguid-${index}</link><description><![CDATA[<p>No GUID summary ${index}</p>]]></description></item>`
+			)
+			.join('\n');
+		return sendWithHeaders(
+			response,
+			200,
+			{ 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': 'no-store' },
+			`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Fixture No GUID</title><link>${BASE}/feeds/site</link><description>Links only</description>${items}</channel></rss>`
+		);
+	}
+
 	if (url.pathname === '/feeds/broken.xml') {
 		return send(response, 500, 'text/html; charset=utf-8', '<html><body>Feed down</body></html>');
 	}

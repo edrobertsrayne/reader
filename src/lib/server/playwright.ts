@@ -47,14 +47,18 @@ type PlaywrightModule = typeof import('playwright');
 
 let playwrightModule: Promise<PlaywrightModule> | undefined;
 let availability: Promise<boolean> | undefined;
+let available: boolean | undefined;
+let checkedAt = 0;
+
+const AVAILABILITY_RETRY_MS = 30_000;
 
 function loadPlaywright(): Promise<PlaywrightModule> {
 	return (playwrightModule ??= import('playwright'));
 }
 
 /**
- * Memoised "is a headless Chromium installed" probe. The server starts it at boot so a page load
- * never waits for a browser launch; a missing browser makes "Try harder" disappear from the UI.
+ * Memoised "is a headless Chromium installed" probe. Success is permanent for the process;
+ * failure is retried after a short TTL so installing the browser does not require a restart.
  */
 export function tryHarderAvailable(): Promise<boolean> {
 	return (availability ??= loadPlaywright()
@@ -90,11 +94,28 @@ function exceedsSizeLimit(headers: Array<{ name: string; value: string }> | unde
  * window (a second resolution between check and connect) remains. Redirects, iframes, popups and
  * subresources are covered. Bodies without a `Content-Length` are bounded by the final DOM cap.
  */
-async function installNetworkPolicy(client: CDPSession): Promise<void> {
+async function installNetworkPolicy(
+	client: CDPSession,
+	state: { tooLarge: boolean }
+): Promise<void> {
 	await client.send('Page.enable');
+	await client.send('Network.enable');
 	const { frameTree } = await client.send('Page.getFrameTree');
 	const mainFrameId = frameTree.frame.id;
 	const hosts = new Map<string, Promise<boolean>>();
+	const received = new Map<string, number>();
+
+	// Content-Length is only a hint: chunked responses arrive without one. Count the bytes Chromium
+	// actually receives and stop the render once any response passes the fetch cap.
+	client.on('Network.dataReceived', (event) => {
+		if (state.tooLarge) return;
+		const total = (received.get(event.requestId) ?? 0) + event.dataLength;
+		received.set(event.requestId, total);
+		if (total <= FETCH_MAX_BYTES) return;
+
+		state.tooLarge = true;
+		void client.send('Page.stopLoading').catch(() => undefined);
+	});
 
 	function hostAllowed(target: URL): Promise<boolean> {
 		const key = target.host.toLowerCase();
@@ -211,6 +232,22 @@ export async function renderPage(input: string): Promise<{ html: string; finalUr
 		});
 
 		try {
+			// WebSockets bypass the CDP Fetch policy. Playwright routes every handshake before it
+			// reaches the network; closing it keeps internal addresses unreachable.
+			await context.routeWebSocket(/.*/, (socket) =>
+				socket.close({ code: 1008, reason: 'Blocked' })
+			);
+			// Other non-http transports cannot be inspected by the request policy either.
+			await context.addInitScript(() => {
+				for (const name of ['WebTransport', 'RTCPeerConnection', 'webkitRTCPeerConnection']) {
+					Object.defineProperty(globalThis, name, {
+						value: undefined,
+						configurable: false,
+						writable: false
+					});
+				}
+			});
+
 			const page = await context.newPage();
 			// A popup is a new target with its own CDP session, outside the Fetch policy above.
 			// Rendering never needs one, so close anything the page tries to open.
@@ -218,8 +255,9 @@ export async function renderPage(input: string): Promise<{ html: string; finalUr
 				if (opened !== page) void opened.close();
 			});
 
+			const policy = { tooLarge: false };
 			const client = await context.newCDPSession(page);
-			await installNetworkPolicy(client);
+			await installNetworkPolicy(client, policy);
 
 			try {
 				await page.goto(target.href, {
@@ -227,6 +265,7 @@ export async function renderPage(input: string): Promise<{ html: string; finalUr
 					timeout: RENDER_TIMEOUT_MS
 				});
 			} catch {
+				if (policy.tooLarge) throw new RenderError('The rendered page was too large.');
 				throw new RenderError('The page could not be rendered in time.');
 			}
 
@@ -236,6 +275,8 @@ export async function renderPage(input: string): Promise<{ html: string; finalUr
 				.waitForLoadState('networkidle', { timeout: NETWORK_IDLE_TIMEOUT_MS })
 				.catch(() => undefined);
 			await page.waitForTimeout(SETTLE_MS);
+
+			if (policy.tooLarge) throw new RenderError('The rendered page was too large.');
 
 			const html = await page.content();
 			if (Buffer.byteLength(html, 'utf8') > FETCH_MAX_BYTES) {
