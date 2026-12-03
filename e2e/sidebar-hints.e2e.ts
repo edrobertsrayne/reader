@@ -102,7 +102,7 @@ test('the help dialog and the command palette still list the views shortcuts', a
 	await page.keyboard.press('Escape');
 	await expect(help).toBeHidden();
 
-	await page.keyboard.press('Control+k');
+	await page.keyboard.press('Control+/');
 	const palette = page.getByRole('dialog', { name: 'Command palette' });
 	await expect(palette).toBeVisible();
 	for (const hint of HINTS) {

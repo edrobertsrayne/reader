@@ -108,7 +108,7 @@
 		run();
 	}
 
-	onMount(() => registerShortcut('mod+k', () => (open = !open)));
+	onMount(() => registerShortcut('mod+/', () => (open = !open)));
 </script>
 
 <Dialog.Root bind:open>
