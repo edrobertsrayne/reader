@@ -4,6 +4,7 @@
 	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
 	import Logo from './Logo.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { ICON_BUTTON_CLASS, OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 
 	type FeedLink = {
@@ -68,7 +69,7 @@
 	<div class="flex h-[52px] shrink-0 items-center px-2" class:justify-center={collapsed}>
 		{#if !collapsed}
 			<span class="grid size-8 shrink-0 place-items-center"><Logo /></span>
-			<span class="flex-1 truncate text-base font-semibold tracking-tight">reader</span>
+			<span class="flex-1 truncate text-base font-semibold tracking-tight">{APP_NAME}</span>
 		{/if}
 
 		<button

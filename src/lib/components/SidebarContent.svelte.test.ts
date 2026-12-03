@@ -16,6 +16,22 @@ function renderSidebar(collapsed = false) {
 const EMAIL = 'owner@example.com';
 
 describe('SidebarContent', () => {
+	it('shows the capitalised app name in the expanded sidebar', async () => {
+		const { container } = await renderSidebar();
+
+		const wordmarks = [...container.querySelectorAll('span')].filter(
+			(span) => span.textContent === 'Reader'
+		);
+		expect(wordmarks).toHaveLength(1);
+		expect(wordmarks[0].className).toContain('font-semibold');
+		expect(wordmarks[0].className).toContain('tracking-tight');
+
+		const lowercase = [...container.querySelectorAll('span')].filter(
+			(span) => span.textContent === 'reader'
+		);
+		expect(lowercase).toHaveLength(0);
+	});
+
 	it('shows no keyboard shortcut hints in the expanded views nav', async () => {
 		const { container } = await renderSidebar();
 
