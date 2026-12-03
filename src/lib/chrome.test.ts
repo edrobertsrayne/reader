@@ -1,9 +1,19 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { SIDEBAR_ITEM_ACTIVE_CLASS, SIDEBAR_ITEM_CLASS, SIDEBAR_ITEM_IDLE_CLASS } from '#lib/ui.ts';
 
 function read(path: string): string {
 	return readFileSync(`${process.cwd()}/${path}`, 'utf8');
+}
+
+/** Every `.svelte` file below `dir`, as repo-relative paths. */
+function svelteFiles(dir: string): string[] {
+	return readdirSync(join(process.cwd(), dir), { withFileTypes: true }).flatMap((entry) => {
+		const path = `${dir}/${entry.name}`;
+		if (entry.isDirectory()) return svelteFiles(path);
+		return entry.name.endsWith('.svelte') ? [path] : [];
+	});
 }
 
 /** The body of the rule whose selector starts a line with `selector`. */
@@ -105,6 +115,12 @@ describe('Linear-style chrome tokens', () => {
 		expect(theme).toMatch(/--spacing-header:\s*44px;/);
 	});
 
+	it('names the tall surfaces instead of hard-coding their heights', () => {
+		expect(theme).toMatch(/--spacing-sheet:\s*[\d.]+dvh;/);
+		expect(theme).toMatch(/--spacing-dialog-tall:\s*[\d.]+vh;/);
+		expect(theme).toMatch(/--spacing-palette:\s*min\([^)]+\);/);
+	});
+
 	it('turns on the Inter cv01 and ss03 alternates', () => {
 		const features = /font-feature-settings:\s*([^;]+);/.exec(html)?.[1] ?? '';
 
@@ -171,5 +187,73 @@ describe('Linear-style app shell', () => {
 		}
 		expect(itemPage).not.toContain('h-[52px]');
 		expect(itemPage.match(/h-header/g)).toHaveLength(2);
+	});
+});
+
+describe('Linear-style chrome across every surface', () => {
+	const surfaces = ['src/lib/components', 'src/routes'].flatMap(svelteFiles);
+
+	it('finds the user-visible surfaces to check', () => {
+		expect(surfaces.length).toBeGreaterThan(20);
+		expect(surfaces).toContain('src/lib/components/InboxRow.svelte');
+		expect(surfaces).toContain('src/routes/(reader)/item/[id]/+page.svelte');
+	});
+
+	it('builds every surface from the tokens, never from raw values', () => {
+		for (const path of surfaces) {
+			const source = read(path);
+
+			expect(source, `${path} hard-codes a colour`).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+			expect(source, `${path} hard-codes a type size`).not.toMatch(/\btext-\[/);
+			expect(source, `${path} hard-codes a height`).not.toMatch(/(?:^|[\s"'])(?:min-|max-)?h-\[/);
+			expect(source, `${path} hard-codes a radius`).not.toMatch(/\brounded-\[/);
+			expect(source, `${path} still uses uppercase labels`).not.toMatch(/\buppercase\b/);
+			expect(source, `${path} still widens letter spacing`).not.toMatch(
+				/\btracking-(?:wide|wider|widest)\b/
+			);
+		}
+	});
+
+	it('dresses every dialog with the shared surface constant', () => {
+		const dialogs = [
+			'SaveDialog.svelte',
+			'AddFeedDialog.svelte',
+			'ClipboardPrompt.svelte',
+			'FeedMenu.svelte',
+			'SnoozeMenu.svelte',
+			'ShortcutsHelp.svelte',
+			'CommandPalette.svelte',
+			'(app)/settings/+page.svelte'
+		];
+
+		for (const name of dialogs) {
+			const path = name.startsWith('(') ? `src/routes/${name}` : `src/lib/components/${name}`;
+			const contents = [...read(path).matchAll(/<Dialog\.Content\b[^>]*>/g)].map(
+				(match) => match[0]
+			);
+
+			expect(contents.length, `${name} has a dialog`).toBeGreaterThan(0);
+			for (const content of contents) {
+				expect(content, `${name} writes its own dialog surface`).not.toMatch(
+					/rounded-lg border border-border bg-bg/
+				);
+				expect(content, `${name} uses the dialog constant`).toMatch(/DIALOG_(?:PANEL_)?CLASS/);
+			}
+		}
+	});
+
+	it('uses the sidebar row constants in the reader rail too', () => {
+		const reader = read('src/routes/(reader)/item/[id]/+page.svelte');
+		const back = tag(reader, 'a', 'Back to inbox');
+
+		expect(back).toContain('SIDEBAR_ITEM_CLASS');
+		expect(back).toContain('SIDEBAR_ITEM_IDLE_CLASS');
+		expect(back).not.toContain('text-accent');
+	});
+
+	it('keeps small labels sentence case and medium weight', () => {
+		expect(ui).not.toMatch(/\buppercase\b/);
+		expect(ui).not.toMatch(/\btracking-(?:wide|wider|widest)\b/);
+		expect(ui).toMatch(/BADGE_CLASS\s*=\s*'[^']*font-medium/);
 	});
 });

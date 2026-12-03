@@ -130,7 +130,7 @@
 					<Icon name="search" size={16} class="shrink-0 text-muted" />
 					<Command.Input class={COMMAND_INPUT_CLASS} placeholder="Type a command or search…" />
 				</div>
-				<Command.List class="max-h-[min(360px,60vh)] overflow-y-auto p-1">
+				<Command.List class="max-h-palette overflow-y-auto p-1">
 					<Command.Viewport>
 						<Command.Empty class="px-2 py-6 text-center text-base text-muted">
 							No matching commands.

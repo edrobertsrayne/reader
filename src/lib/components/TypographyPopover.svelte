@@ -29,7 +29,7 @@
 
 <Popover.Root>
 	<Popover.Trigger
-		class="flex h-8 items-center rounded-md px-2 text-md font-semibold text-muted hover:bg-hover hover:text-text focus:outline-none data-[state=open]:bg-hover data-[state=open]:text-text"
+		class="flex h-8 items-center rounded-md px-2 text-md font-medium text-muted hover:bg-hover hover:text-text focus:outline-none data-[state=open]:bg-hover data-[state=open]:text-text"
 		aria-label="Typography"
 		title="Typography (Aa)"
 	>

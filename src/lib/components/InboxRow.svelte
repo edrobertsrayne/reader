@@ -52,7 +52,7 @@
 <li
 	class={[
 		'group relative border-b border-border',
-		bulkSelected ? 'bg-sel' : selected ? 'bg-sel' : 'hover:bg-hover'
+		bulkSelected ? 'bg-active' : selected ? 'bg-active' : 'hover:bg-hover'
 	]}
 	data-item-id={item.id}
 	data-status={item.extractStatus}
@@ -62,8 +62,7 @@
 	data-testid="inbox-row"
 >
 	{#if selected && !bulkMode}
-		<span class="absolute inset-y-0 left-0 w-[3px] rounded-r-sm bg-accent" aria-hidden="true"
-		></span>
+		<span class="absolute inset-y-0 left-0 w-[3px] rounded-r-sm bg-faint" aria-hidden="true"></span>
 	{/if}
 
 	<button

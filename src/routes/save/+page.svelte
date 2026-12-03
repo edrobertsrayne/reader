@@ -29,23 +29,23 @@
 	<div class="w-full max-w-[360px] pb-10">
 		<div class="mb-7 flex items-center gap-2">
 			<Logo />
-			<span class="text-base font-semibold tracking-tight">{APP_NAME}</span>
+			<span class="text-base font-medium tracking-tight">{APP_NAME}</span>
 		</div>
 
 		{#if !data.signedIn}
-			<h1 class="text-lg font-semibold tracking-tight">Sign in to save</h1>
+			<h1 class="text-lg font-medium">Sign in to save</h1>
 			<p class="mt-1.5 text-base leading-relaxed text-muted">
 				Your session expired. Sign in and this save finishes by itself.
 			</p>
 			<LoginForm signUpOpen={data.signUpOpen} redirectTo={data.redirectTo} />
 		{:else if data.state?.status === 'error'}
-			<h1 class="text-lg font-semibold tracking-tight">Couldn't save this page</h1>
+			<h1 class="text-lg font-medium">Couldn't save this page</h1>
 			<p class={[ALERT_CLASS, 'mt-3']} role="alert" data-save-status="error">
 				{data.state.message}
 			</p>
 			<p class="mt-3 truncate text-sm text-faint" title={data.target}>{data.target}</p>
 		{:else if data.state}
-			<h1 class="text-lg font-semibold tracking-tight" data-save-status={data.state.status}>
+			<h1 class="text-lg font-medium" data-save-status={data.state.status}>
 				{data.state.status === 'existing' ? 'Already saved — moved to top' : 'Saved'}
 			</h1>
 			<p class="mt-2 text-base leading-relaxed text-muted">

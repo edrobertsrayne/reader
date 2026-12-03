@@ -15,10 +15,10 @@
 	<div class="w-full max-w-[340px] pb-16">
 		<div class="mb-9 flex items-center gap-2">
 			<Logo />
-			<span class="text-base font-semibold tracking-tight">{APP_NAME}</span>
+			<span class="text-base font-medium tracking-tight">{APP_NAME}</span>
 		</div>
 
-		<h1 class="text-lg font-semibold tracking-tight">
+		<h1 class="text-lg font-medium">
 			{data.signUpOpen ? 'Create your account' : 'Welcome back'}
 		</h1>
 		<p class="mt-1.5 max-w-[300px] text-base leading-relaxed text-muted">

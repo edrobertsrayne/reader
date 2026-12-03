@@ -62,7 +62,7 @@ describe('SidebarContent', () => {
 			(span) => span.textContent === 'Reader'
 		);
 		expect(wordmarks).toHaveLength(1);
-		expect(wordmarks[0].className).toContain('font-semibold');
+		expect(wordmarks[0].className).toContain('font-medium');
 		expect(wordmarks[0].className).toContain('tracking-tight');
 
 		const lowercase = [...container.querySelectorAll('span')].filter(

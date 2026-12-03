@@ -2,6 +2,7 @@
 	import { CalendarDateTime, fromAbsolute, toCalendarDateTime } from '@internationalized/date';
 	import {
 		DIALOG_DESCRIPTION_CLASS,
+		DIALOG_PANEL_CLASS,
 		DIALOG_TITLE_CLASS,
 		GHOST_BUTTON_CLASS,
 		MENU_CONTENT_CLASS,
@@ -127,7 +128,10 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-overlay" />
 		<Dialog.Content
-			class="fixed top-1/2 left-1/2 z-50 w-[min(92vw,340px)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl"
+			class={[
+				DIALOG_PANEL_CLASS,
+				'fixed top-1/2 left-1/2 z-50 w-[min(92vw,340px)] -translate-x-1/2 -translate-y-1/2'
+			]}
 		>
 			<Dialog.Title class={DIALOG_TITLE_CLASS}>Pick a snooze time</Dialog.Title>
 			<Dialog.Description class={DIALOG_DESCRIPTION_CLASS}>

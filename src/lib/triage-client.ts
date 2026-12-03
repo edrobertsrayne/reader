@@ -13,10 +13,10 @@ export type TriageResult = {
 const TOAST_CLASSES = {
 	toast:
 		'flex items-center gap-3 rounded-lg border border-border bg-bg px-3.5 py-2.5 text-text shadow-lg',
-	title: 'text-[13px] text-text',
+	title: 'text-base text-text',
 	content: 'flex-1',
 	actionButton:
-		'ml-2 h-7 rounded-md border border-border bg-bg px-2.5 text-[12px] font-medium text-accent hover:bg-hover focus:outline-none'
+		'ml-2 h-7 rounded-md border border-border bg-bg px-2.5 text-sm font-medium text-accent hover:bg-hover focus:outline-none'
 };
 
 /** Applies one triage action to one or many items. Returns null when the request failed. */

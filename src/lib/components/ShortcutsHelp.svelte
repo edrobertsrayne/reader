@@ -1,6 +1,11 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
-	import { DIALOG_DESCRIPTION_CLASS, DIALOG_TITLE_CLASS, ICON_BUTTON_CLASS } from '#lib/ui.ts';
+	import {
+		DIALOG_DESCRIPTION_CLASS,
+		DIALOG_PANEL_CLASS,
+		DIALOG_TITLE_CLASS,
+		ICON_BUTTON_CLASS
+	} from '#lib/ui.ts';
 	import { MARK_NEW } from '#lib/terminology.ts';
 	import { Dialog } from 'bits-ui';
 
@@ -57,7 +62,10 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-overlay" />
 		<Dialog.Content
-			class="fixed top-1/2 left-1/2 z-50 max-h-[85vh] w-[min(92vw,620px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-bg p-5 text-text shadow-xl"
+			class={[
+				DIALOG_PANEL_CLASS,
+				'fixed top-1/2 left-1/2 z-50 max-h-dialog-tall w-[min(92vw,620px)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto'
+			]}
 		>
 			<div class="flex items-start justify-between">
 				<div>

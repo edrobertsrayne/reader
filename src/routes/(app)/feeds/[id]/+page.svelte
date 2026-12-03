@@ -17,11 +17,11 @@
 	<div class="flex items-center gap-3">
 		<FeedIcon name={data.feed.title} faviconUrl={data.feed.faviconUrl} size={24} />
 		<div class="min-w-0 flex-1">
-			<h2 class="truncate text-md font-semibold text-text">{data.feed.title}</h2>
+			<h2 class="truncate text-md font-medium text-text">{data.feed.title}</h2>
 			<p class="text-sm text-muted">
 				{autoDone} · {data.items.length}{data.nextCursor ? '+' : ''} items
 				{#if data.feed.errorCount > 0}
-					· <span class="text-accent">{data.feed.errorCount} errors</span>
+					· <span class="text-danger">{data.feed.errorCount} errors</span>
 				{/if}
 			</p>
 		</div>

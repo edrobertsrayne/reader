@@ -38,7 +38,6 @@
 	--kbd: #f1f1f3;
 	--accent: #3d5a80;
 	--danger: #9a4a3c;
-	--sel: color-mix(in srgb, var(--accent) 8%, var(--bg));
 	--overlay: rgb(0 0 0 / 0.32);
 	--feed-icon-0: #3d5a80;
 	--feed-icon-1: #4f6b6b;
@@ -64,7 +63,6 @@
 	--kbd: #191a1b;
 	--accent: #93abc9;
 	--danger: #d39a8c;
-	--sel: color-mix(in srgb, var(--accent) 14%, var(--bg));
 	--overlay: rgb(0 0 0 / 0.55);
 	--feed-icon-0: #93abc9;
 	--feed-icon-1: #8fb3b3;
@@ -90,7 +88,6 @@
 	--color-kbd: var(--kbd);
 	--color-accent: var(--accent);
 	--color-danger: var(--danger);
-	--color-sel: var(--sel);
 	--color-overlay: var(--overlay);
 	--font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 	--font-mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -116,6 +113,9 @@
 
 	/* Named heights for the app chrome. */
 	--spacing-header: 44px;
+	--spacing-sheet: 62dvh;
+	--spacing-dialog-tall: 85vh;
+	--spacing-palette: min(360px, 60vh);
 }
 
 /* Small group heading for sidebars, menus and dialogs. */

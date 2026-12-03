@@ -8,6 +8,7 @@
 	import {
 		ALERT_CLASS,
 		DIALOG_DESCRIPTION_CLASS,
+		DIALOG_PANEL_CLASS,
 		DIALOG_TITLE_CLASS,
 		GHOST_BUTTON_CLASS,
 		INPUT_CLASS,
@@ -105,7 +106,7 @@
 </svelte:head>
 
 <div class="mx-auto max-w-[560px] px-5 py-8">
-	<h2 class="text-lg font-semibold tracking-tight text-text">Settings</h2>
+	<h2 class="text-lg font-medium text-text">Settings</h2>
 	<p class="mt-1 text-base text-muted">
 		Snooze presets are calculated in this timezone, including across daylight-saving changes.
 	</p>
@@ -237,7 +238,10 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
 		<Dialog.Content
-			class="fixed top-[20%] left-1/2 z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
+			class={[
+				DIALOG_PANEL_CLASS,
+				'fixed top-[20%] left-1/2 z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2'
+			]}
 		>
 			<Dialog.Title class={DIALOG_TITLE_CLASS}>Regenerate address</Dialog.Title>
 			<Dialog.Description class={DIALOG_DESCRIPTION_CLASS}>

@@ -11,7 +11,7 @@
 </svelte:head>
 
 <div class="mx-auto max-w-[600px] px-5 pt-12">
-	<h2 class="text-lg font-semibold tracking-tight">Save from anywhere</h2>
+	<h2 class="text-lg font-medium">Save from anywhere</h2>
 	<p class="mt-1.5 max-w-[440px] text-base leading-relaxed text-muted">
 		Drag this link to your bookmarks bar. Clicking it on any page opens a small popup on this app,
 		saves the page and closes itself.

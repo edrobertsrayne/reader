@@ -4,7 +4,9 @@
 		GHOST_BUTTON_CLASS,
 		ICON_BUTTON_CLASS,
 		OUTLINE_BUTTON_CLASS,
-		SEGMENT_CLASS
+		SEGMENT_CLASS,
+		SIDEBAR_ITEM_CLASS,
+		SIDEBAR_ITEM_IDLE_CLASS
 	} from '#lib/ui.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -440,7 +442,7 @@
 
 	<aside
 		class={[
-			'flex shrink-0 flex-col border-r border-border bg-side transition-[width] duration-200',
+			'flex shrink-0 flex-col border-r border-border-subtle bg-side transition-[width] duration-200',
 			sidebarOpen
 				? 'w-[220px] max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-30'
 				: 'w-14 max-md:hidden'
@@ -457,7 +459,7 @@
 				<Logo />
 			</button>
 			{#if sidebarOpen}
-				<span class="flex-1 truncate text-base font-semibold tracking-tight">{APP_NAME}</span>
+				<span class="flex-1 truncate text-base font-medium tracking-tight">{APP_NAME}</span>
 				<Icon name="panel-left" size={16} class="text-muted" />
 			{/if}
 		</div>
@@ -466,7 +468,8 @@
 			<a
 				href={resolve('/(app)')}
 				class={[
-					'flex h-8 items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text',
+					SIDEBAR_ITEM_CLASS,
+					SIDEBAR_ITEM_IDLE_CLASS,
 					sidebarOpen ? 'px-2' : 'justify-center'
 				]}
 				title="Back to inbox (u)"
@@ -589,7 +592,7 @@
 				<div
 					class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
 				>
-					<p class="text-lg font-semibold">We couldn't extract this article</p>
+					<p class="text-lg font-medium">We couldn't extract this article</p>
 					<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
 						{item.extractError ||
 							'The page may be a video, a login wall, or an unsupported format. Your save is safe.'}
@@ -621,7 +624,7 @@
 				<div
 					class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
 				>
-					<p class="text-lg font-semibold">Extracting this article…</p>
+					<p class="text-lg font-medium">Extracting this article…</p>
 					<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
 						It will appear here as soon as the page has been read and cleaned up.
 					</p>
@@ -670,7 +673,7 @@
 					<div class="reader-done">
 						<button
 							type="button"
-							class="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-bg px-4 text-[13px] font-medium text-text hover:border-muted focus:outline-none"
+							class={OUTLINE_BUTTON_CLASS}
 							data-testid="reader-done-bottom"
 							onclick={() => void markDoneAndNext()}
 						>
@@ -699,7 +702,7 @@
 		class={[
 			'shrink-0 overflow-hidden bg-side transition-[width] duration-200',
 			infoVisible
-				? 'w-[280px] border-l border-border max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:h-[62dvh] max-md:w-full max-md:rounded-t-lg max-md:border-t max-md:border-l-0'
+				? 'w-[280px] border-l border-border-subtle max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:h-sheet max-md:w-full max-md:rounded-t-lg max-md:border-t max-md:border-l-0'
 				: 'w-0 border-l-0 max-md:hidden'
 		]}
 		data-testid="info-panel"
@@ -827,7 +830,7 @@
 										'w-full border-l-2 py-[7px] pr-2 text-left text-base',
 										heading.level === 3 ? 'pl-6' : 'pl-2.5',
 										activeHeading === heading.id
-											? 'border-accent font-medium text-text'
+											? 'border-text font-medium text-text'
 											: 'border-border text-muted hover:text-text'
 									]}
 									onclick={() => jumpTo(heading.id)}

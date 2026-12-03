@@ -38,6 +38,9 @@ export const MENU_ITEM_CLASS =
 
 /** Dialog surface, title and description. */
 export const DIALOG_CLASS = 'rounded-lg border border-border bg-bg text-text shadow-xl';
+/** A padded dialog panel; pair with the positioning classes. */
+export const DIALOG_PANEL_CLASS =
+	'rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none';
 export const DIALOG_TITLE_CLASS = 'text-md font-semibold tracking-tight text-text';
 export const DIALOG_DESCRIPTION_CLASS = 'mt-1 text-base text-muted';
 
@@ -54,8 +57,7 @@ export const NOTICE_CLASS =
 	'rounded-md border border-border bg-hover px-3 py-2 text-base text-body';
 
 /** Small state badge, such as Inbox or Pinned. */
-export const BADGE_CLASS =
-	'shrink-0 rounded-sm border border-border px-1 text-sm font-medium tracking-wide uppercase';
+export const BADGE_CLASS = 'shrink-0 rounded-sm border border-border px-1 text-sm font-medium';
 
 /** One option in a segmented control (the Aa popover, the info rail tabs). */
 export const SEGMENT_CLASS =
