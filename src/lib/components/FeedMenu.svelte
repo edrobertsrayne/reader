@@ -13,7 +13,6 @@
 	} from '#lib/ui.ts';
 	import { invalidateAll } from '$app/navigation';
 	import { showUndoToast } from '#lib/triage-client.ts';
-	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import Icon from './Icon.svelte';
 
 	type FeedInfo = {
@@ -89,13 +88,6 @@
 		await invalidateAll();
 	}
 
-	async function unsubscribe() {
-		await unsubscribeFromFeed(
-			{ id: feed.id, kind: feed.kind, title: feed.customTitle ?? feed.title },
-			{ leave: true }
-		);
-	}
-
 	function openSite() {
 		window.open(feed.siteUrl ?? feed.url, '_blank', 'noopener,noreferrer');
 	}
@@ -152,12 +144,6 @@
 			<DropdownMenu.Separator class="my-1 h-px bg-border" />
 			<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void markAllDone()}>
 				Mark all done
-			</DropdownMenu.Item>
-			<DropdownMenu.Item
-				class={[MENU_ITEM_CLASS, 'text-danger']}
-				onSelect={() => void unsubscribe()}
-			>
-				Unsubscribe
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Portal>

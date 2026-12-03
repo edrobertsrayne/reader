@@ -3,14 +3,14 @@ import { resolve } from '$app/paths';
 import { toast } from 'svelte-sonner';
 import { showUndoToast } from '#lib/triage-client.ts';
 
-/** The feed fields both unsubscribable entry points (the feed menu and the sidebar) have. */
+/** The feed fields the reader's Unsubscribe button needs. */
 export type FeedTarget = {
 	id: string;
 	kind: 'rss' | 'email';
 	title: string;
 };
 
-/** The undo-toast copy for an unsubscribed feed, shared by both entry points. */
+/** The undo-toast copy for an unsubscribed feed. */
 function unsubscribeMessage(feed: FeedTarget, name: string): string {
 	return feed.kind === 'email'
 		? `Unsubscribed from ${name}. Future email from this sender will be dropped.`
@@ -19,7 +19,7 @@ function unsubscribeMessage(feed: FeedTarget, name: string): string {
 
 /**
  * Unsubscribes through the existing `unsubscribe` action and shows the undo toast. `leave` sends
- * the user to the inbox, for an entry point that sits on the feed's own page.
+ * the user to the inbox, for an entry point that leaves the feed's items unreachable.
  * Returns false, after an error toast, when the request failed.
  */
 export async function unsubscribeFromFeed(
