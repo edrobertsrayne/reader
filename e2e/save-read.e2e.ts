@@ -241,7 +241,7 @@ test('j and k move the selection; o and Enter open it; u returns to it', async (
 	await expect(page).toHaveURL(/\?sel=/);
 });
 
-test('opening marks an item read and shift+u marks it unread', async ({ page }) => {
+test('opening leaves an item unread; Mark read and shift+u toggle it', async ({ page }) => {
 	await ensureExtracted(page, '/second', 'A Second Piece');
 
 	const row = () => rowFor(page, 'A Second Piece');
@@ -259,11 +259,36 @@ test('opening marks an item read and shift+u marks it unread', async ({ page }) 
 	await expect(row()).toHaveAttribute('data-read', 'false');
 	await expect.poll(titleWeight).toBe('600');
 
+	// Opening the reader must not send a read/unread action; the title stays bold.
+	const readActions: unknown[] = [];
+	page.on('request', (request) => {
+		if (request.url() !== `${APP_ORIGIN}/api/items/${id}` || request.method() !== 'POST') return;
+		const action = (request.postDataJSON() as { action?: string } | null)?.action;
+		if (action === 'read' || action === 'unread') readActions.push(action);
+	});
+
 	await openTitle(page, 'A Second Piece');
 	await page.getByRole('tab', { name: 'Info' }).click();
+	await expect(page.getByText('Unread', { exact: true })).toBeVisible();
+
+	await page.getByRole('button', { name: 'Inbox' }).click();
+	await expect(row()).toHaveAttribute('data-read', 'false');
+	await expect.poll(titleWeight).toBe('600');
+	expect(readActions).toEqual([]);
+
+	// The explicit Mark read button is what marks an item read now.
+	await openTitle(page, 'A Second Piece');
+	await page.getByRole('tab', { name: 'Info' }).click();
+	const marked = page.waitForResponse(
+		(response) =>
+			response.url() === `${APP_ORIGIN}/api/items/${id}` &&
+			response.request().method() === 'POST' &&
+			(response.request().postDataJSON() as { action?: string } | null)?.action === 'read'
+	);
+	await page.getByRole('button', { name: 'Mark read' }).click();
+	await marked;
 	await expect(page.getByText('Read', { exact: true })).toBeVisible();
 
-	// Opening in the reader marks it read, so the inbox row comes back normal weight.
 	await page.getByRole('button', { name: 'Inbox' }).click();
 	await expect(row()).toHaveAttribute('data-read', 'true');
 	await expect.poll(titleWeight).toBe('400');
