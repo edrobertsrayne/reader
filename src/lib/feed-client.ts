@@ -11,7 +11,7 @@ export type FeedTarget = {
 };
 
 /** The undo-toast copy for an unsubscribed feed, shared by both entry points. */
-export function unsubscribeMessage(feed: FeedTarget, name: string): string {
+function unsubscribeMessage(feed: FeedTarget, name: string): string {
 	return feed.kind === 'email'
 		? `Unsubscribed from ${name}. Future email from this sender will be dropped.`
 		: `Unsubscribed from ${name}`;
