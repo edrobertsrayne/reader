@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import SearchResults from '#lib/components/SearchResults.svelte';
 	import { FOCUS_SEARCH_EVENT, openSelectedSearchResult } from '#lib/search-box.ts';
 	import type { PageProps } from './$types';
@@ -115,7 +116,7 @@
 </script>
 
 <svelte:head>
-	<title>Search · reader</title>
+	<title>Search · {APP_NAME}</title>
 </svelte:head>
 
 <div class="px-5 pt-4">

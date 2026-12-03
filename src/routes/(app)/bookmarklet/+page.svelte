@@ -1,12 +1,13 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 </script>
 
 <svelte:head>
-	<title>Bookmarklet · reader</title>
+	<title>Bookmarklet · {APP_NAME}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-[600px] px-5 pt-12">
@@ -25,7 +26,7 @@
 		onclick={(event) => event.preventDefault()}
 	>
 		<Logo />
-		Save to reader
+		Save to {APP_NAME}
 	</a>
 	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 
