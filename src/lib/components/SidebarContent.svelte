@@ -16,7 +16,6 @@
 	};
 
 	type Props = {
-		email: string;
 		feeds?: FeedLink[];
 		collapsed?: boolean;
 		onCollapse: () => void;
@@ -27,7 +26,6 @@
 	};
 
 	let {
-		email,
 		feeds = [],
 		collapsed = false,
 		onCollapse,
@@ -185,9 +183,6 @@
 			<Icon name="settings" size={16} class="shrink-0" />
 			{#if !collapsed}<span>Settings</span>{/if}
 		</a>
-		{#if !collapsed}
-			<p class="truncate px-2 pt-2 pb-1 text-sm text-muted" title={email}>{email}</p>
-		{/if}
 		<button
 			type="button"
 			class={[
