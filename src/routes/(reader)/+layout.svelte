@@ -5,6 +5,7 @@
 	import { toggleTheme } from '#lib/theme.ts';
 	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
+	import ClipboardPrompt from '#lib/components/ClipboardPrompt.svelte';
 	import AddFeedDialog from '#lib/components/AddFeedDialog.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -31,6 +32,7 @@
 </script>
 
 <SaveDialog bind:open={saveOpen} />
+<ClipboardPrompt />
 <AddFeedDialog bind:open={addFeedOpen} />
 <GlobalShortcuts />
 {@render children()}

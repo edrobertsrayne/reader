@@ -6,6 +6,7 @@ Self-hosted, single-user read-it-later app, inspired by Readwise Reader and Inbo
 
 - One inbox. Feed items and saved articles are both items; state is `inbox`, `snoozed` or `done`, with pin and read/unread tracked separately.
 - Save an article by URL (`a`) or add a feed by feed or site URL (`shift+a`, with feed discovery and OPML import). Bookmarklet opens `/save?url=…` on the app's own origin.
+- Opening reader with a link copied offers to add it to the inbox (Chromium-based browsers; others need clipboard permission and are skipped silently).
 - Feeds (RSS, Atom, JSON Feed) are polled every 30 minutes with ETag and Last-Modified, deduped by GUID or link, with error backoff. Feed items untouched for 30 days become done (per-feed setting).
 - Newsletters by email: a private catch-all address (shown in Settings) collects mail through a Cloudflare Email Worker. Each sender or mailing list becomes a feed, with auto-done off. See [Inbound email](#inbound-email).
 - Snooze presets, server-side one-level undo, auto-done.
