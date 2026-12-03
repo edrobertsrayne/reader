@@ -156,7 +156,7 @@
 
 {#if !data.query.trim()}
 	<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[14vh] text-center">
-		<p class="text-base font-medium text-text">Search everything you have read.</p>
+		<p class="text-base font-medium text-text">Search all your articles.</p>
 		<p class="mt-1 max-w-[320px] text-base leading-relaxed text-muted">
 			Titles, authors, site names and full article text. Quotes keep a phrase exact.
 		</p>

@@ -18,10 +18,12 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import { APP_NAME } from '#lib/app-name.ts';
+	import { MARKED_NEW, MARK_NEW, MARK_SEEN, NEW_LABEL, SEEN_LABEL } from '#lib/terminology.ts';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
 	import LinkContextMenu from '#lib/components/LinkContextMenu.svelte';
 	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
+	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import type { Typography } from '#lib/server/db/schema.ts';
 	import type { PageProps } from './$types';
 
@@ -38,6 +40,8 @@
 	// Email items have a `mid:` URI instead of a page, so there is nothing to open.
 	const original = $derived(hasOriginal(item.url));
 	const tryingHarder = $derived(pending && hasContent);
+	// Kept items outlive their feed, so the server sends null once the subscription is gone.
+	const feed = $derived(data.feed ?? null);
 
 	let typography = $state<Typography>(untrack(() => data.settings.typography));
 	let sidebarOpen = $state(false);
@@ -112,7 +116,7 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ action: next ? 'read' : 'unread' })
 			});
-			if (!next) toast('Marked unread');
+			if (!next) toast(MARKED_NEW);
 		} catch {
 			read = !next;
 		}
@@ -133,6 +137,12 @@
 
 	function openOriginal() {
 		if (original) window.open(item.url, '_blank', 'noopener,noreferrer');
+	}
+
+	async function unsubscribeItem() {
+		if (!feed) return;
+		// The item and its feed are gone from the reader, so the undo toast is the only way back.
+		await unsubscribeFromFeed(feed, { leave: true });
 	}
 
 	async function runTryHarder() {
@@ -732,9 +742,19 @@
 					</a>
 				{/if}
 				<button type="button" class={OUTLINE_BUTTON_CLASS} onclick={() => void setRead(!read)}>
-					{read ? 'Mark unread' : 'Mark read'}
+					{read ? MARK_NEW : MARK_SEEN}
 					<kbd class="ml-auto">⇧u</kbd>
 				</button>
+				{#if feed}
+					<button
+						type="button"
+						class={OUTLINE_BUTTON_CLASS}
+						data-testid="unsubscribe"
+						onclick={() => void unsubscribeItem()}
+					>
+						Unsubscribe
+					</button>
+				{/if}
 			</div>
 
 			{#if hasContent && data.tryHarder && original}
@@ -835,7 +855,7 @@
 							{#if item.wordCount}· {readingTime(item.wordCount)}{/if}
 						</dd>
 						<dt class="text-faint">Status</dt>
-						<dd class="text-text">{read ? 'Read' : 'Unread'}</dd>
+						<dd class="text-text">{read ? SEEN_LABEL : NEW_LABEL}</dd>
 						<dt class="text-faint">Extractor</dt>
 						<dd class="break-all text-text">{item.content?.extractor ?? '—'}</dd>
 						{#if original}

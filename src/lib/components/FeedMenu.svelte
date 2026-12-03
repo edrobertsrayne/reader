@@ -11,8 +11,7 @@
 		MENU_ITEM_CLASS,
 		OUTLINE_BUTTON_CLASS
 	} from '#lib/ui.ts';
-	import { goto, invalidateAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { invalidateAll } from '$app/navigation';
 	import { showUndoToast } from '#lib/triage-client.ts';
 	import Icon from './Icon.svelte';
 
@@ -89,21 +88,6 @@
 		await invalidateAll();
 	}
 
-	async function unsubscribe() {
-		const result = await post({ action: 'unsubscribe' });
-		if (!result) return;
-
-		const token = typeof result.undoToken === 'string' ? result.undoToken : null;
-		showUndoToast(
-			feed.kind === 'email'
-				? `Unsubscribed from ${feed.customTitle ?? feed.title}. Future email from this sender will be dropped.`
-				: `Unsubscribed from ${feed.customTitle ?? feed.title}`,
-			token
-		);
-		await goto(resolve('/(app)'));
-		await invalidateAll();
-	}
-
 	function openSite() {
 		window.open(feed.siteUrl ?? feed.url, '_blank', 'noopener,noreferrer');
 	}
@@ -160,12 +144,6 @@
 			<DropdownMenu.Separator class="my-1 h-px bg-border" />
 			<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void markAllDone()}>
 				Mark all done
-			</DropdownMenu.Item>
-			<DropdownMenu.Item
-				class={[MENU_ITEM_CLASS, 'text-danger']}
-				onSelect={() => void unsubscribe()}
-			>
-				Unsubscribe
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Portal>

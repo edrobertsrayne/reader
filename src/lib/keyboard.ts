@@ -42,12 +42,17 @@ function isApple(): boolean {
 }
 
 /**
- * `mod+<key>` is Cmd on Apple platforms and Ctrl elsewhere, so macOS keeps Ctrl+K (kill line) in
- * text fields. It works inside text fields since plain typing never uses it.
+ * `mod+<key>` is Cmd on Apple platforms and Ctrl elsewhere, so macOS keeps Ctrl's text-editing
+ * bindings (e.g. Ctrl+K kill line) in text fields. It works inside text fields since plain typing
+ * never uses it. Shift is ignored for non-letter keys such as `/`, which needs Shift on some layouts.
  */
 function onModKeydown(event: KeyboardEvent): boolean {
 	const mod = isApple() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-	if (!mod || event.altKey || event.shiftKey || event.repeat) return false;
+	// A non-letter character key can require Shift on some layouts (Ctrl+Shift+7 is `/` on German).
+	const shiftOk =
+		!event.shiftKey ||
+		(event.key.length === 1 && event.key.toLowerCase() === event.key.toUpperCase());
+	if (!mod || event.altKey || !shiftOk || event.repeat) return false;
 
 	const matching = handlers.get(`mod+${event.key.toLowerCase()}`);
 	if (!matching) return false;
@@ -98,7 +103,7 @@ function install() {
 	window.addEventListener('keydown', onKeydown);
 }
 
-/** Registers a global shortcut, a space-separated sequence such as `g i`, or `mod+k` (Cmd on Apple, Ctrl elsewhere). */
+/** Registers a global shortcut, a space-separated sequence such as `g i`, or `mod+/` (Cmd on Apple, Ctrl elsewhere). */
 export function registerShortcut(key: string, handler: ShortcutHandler): () => void {
 	install();
 

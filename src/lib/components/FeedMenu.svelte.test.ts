@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import FeedMenu from './FeedMenu.svelte';
 
@@ -15,6 +15,10 @@ function makeFeed(autoDoneDays: number | null) {
 		autoDoneDays
 	};
 }
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
 describe('FeedMenu', () => {
 	it.each([
