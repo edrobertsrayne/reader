@@ -1,4 +1,5 @@
 import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm';
+import { tryNormalizeUrl } from '#lib/url.ts';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
 import { feedSeen, item, itemContent, type Item, type ItemContent } from './db/schema.ts';
@@ -110,6 +111,18 @@ export function findItemByNormalizedUrl(userId: string, normalizedUrl: string): 
 			.where(and(eq(item.userId, userId), eq(item.normalizedUrl, normalizedUrl)))
 			.get() ?? null
 	);
+}
+
+/**
+ * True when the user already has this URL saved. An unsaved feed entry does not count: saving it
+ * moves the same row to the inbox, exactly like the normal save flow.
+ */
+export function isUrlSaved(userId: string, input: string): boolean {
+	const normalizedUrl = tryNormalizeUrl(input);
+	if (!normalizedUrl) return false;
+
+	const row = findItemByNormalizedUrl(userId, normalizedUrl);
+	return row !== null && row.savedAt !== null;
 }
 
 /** Deletes one item and its content; snapshots that reference it keep their serialized data. */

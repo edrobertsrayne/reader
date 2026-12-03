@@ -13,6 +13,7 @@
 	import { toggleTheme as toggleThemeClass } from '#lib/theme.ts';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
+	import ClipboardPrompt from '#lib/components/ClipboardPrompt.svelte';
 	import AddFeedDialog from '#lib/components/AddFeedDialog.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -111,6 +112,7 @@
 </svelte:head>
 
 <SaveDialog bind:open={saveOpen} />
+<ClipboardPrompt />
 <AddFeedDialog bind:open={addFeedOpen} />
 <GlobalShortcuts bind:helpOpen />
 <CommandPalette
