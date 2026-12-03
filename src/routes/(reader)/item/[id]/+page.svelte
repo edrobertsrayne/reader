@@ -16,6 +16,7 @@
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
 	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
@@ -370,7 +371,7 @@
 </script>
 
 <svelte:head>
-	<title>{item.title || 'Reading'} · reader</title>
+	<title>{item.title || 'Reading'} · {APP_NAME}</title>
 </svelte:head>
 
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
@@ -402,7 +403,7 @@
 				<Logo />
 			</button>
 			{#if sidebarOpen}
-				<span class="flex-1 truncate text-base font-semibold tracking-tight">reader</span>
+				<span class="flex-1 truncate text-base font-semibold tracking-tight">{APP_NAME}</span>
 				<Icon name="panel-left" size={16} class="text-muted" />
 			{/if}
 		</div>
