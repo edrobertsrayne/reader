@@ -12,6 +12,7 @@ function item(overrides: Partial<AutoDoneItem> = {}): AutoDoneItem {
 		pinned: false,
 		readAt: null,
 		savedAt: null,
+		progress: 0,
 		enteredInboxAt: new Date(NOW.getTime() - 31 * DAY),
 		...overrides
 	};
@@ -61,6 +62,12 @@ describe('shouldAutoDone', () => {
 		expect(shouldAutoDone(item({ savedAt: new Date(NOW.getTime() - DAY) }), feed(), NOW)).toBe(
 			false
 		);
+	});
+
+	it('excludes items with reading progress, which opening no longer marks as read', () => {
+		expect(shouldAutoDone(item({ progress: 0.3 }), feed(), NOW)).toBe(false);
+		expect(shouldAutoDone(item({ progress: 1 }), feed(), NOW)).toBe(false);
+		expect(shouldAutoDone(item({ progress: 0 }), feed(), NOW)).toBe(true);
 	});
 
 	it('honours a custom threshold', () => {

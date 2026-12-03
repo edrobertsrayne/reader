@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import SearchResults from '#lib/components/SearchResults.svelte';
 	import { FOCUS_SEARCH_EVENT, openSelectedSearchResult } from '#lib/search-box.ts';
 	import type { PageProps } from './$types';
@@ -115,7 +116,7 @@
 </script>
 
 <svelte:head>
-	<title>Search · reader</title>
+	<title>Search · {APP_NAME}</title>
 </svelte:head>
 
 <div class="px-5 pt-4">
@@ -155,7 +156,7 @@
 
 {#if !data.query.trim()}
 	<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[14vh] text-center">
-		<p class="text-base font-medium text-text">Search everything you have read.</p>
+		<p class="text-base font-medium text-text">Search all your articles.</p>
 		<p class="mt-1 max-w-[320px] text-base leading-relaxed text-muted">
 			Titles, authors, site names and full article text. Quotes keep a phrase exact.
 		</p>

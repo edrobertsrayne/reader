@@ -83,6 +83,20 @@ describe('undo', () => {
 		expect(restored?.extractStatus).toBe('ok');
 	});
 
+	it('keeps a partly read item, detaching it instead of deleting it', () => {
+		createFeed();
+		createItem('started');
+		db.update(item).set({ progress: 0.5 }).where(eq(item.id, 'started')).run();
+
+		const removed = unsubscribeFeed('user-1', 'feed-1');
+		expect(removed?.removed).toBe(0);
+		expect(removed?.kept).toBe(1);
+
+		const kept = db.select().from(item).where(eq(item.id, 'started')).get();
+		expect(kept).toBeTruthy();
+		expect(kept?.feedId).toBeNull();
+	});
+
 	it('does not let the daily auto-done pass replace the owner’s undo', () => {
 		createFeed();
 		createItem('touched');

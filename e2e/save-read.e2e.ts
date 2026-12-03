@@ -4,6 +4,7 @@ import {
 	rowFor,
 	saveArticle,
 	saveDialog,
+	saveViaApi,
 	signInAsOwner,
 	submitSave,
 	waitForHydration
@@ -215,6 +216,212 @@ test('reading progress is saved and restored', async ({ page }) => {
 		.toBeGreaterThan(100);
 });
 
+type ProgressPost = { itemId: string; progress: number };
+
+/** Records the progress saves the page makes, so a test can say which article they went to. */
+function recordProgress(page: Page): ProgressPost[] {
+	const seen: ProgressPost[] = [];
+	page.on('request', (request) => {
+		if (request.method() !== 'POST') return;
+		const url = new URL(request.url());
+		if (!url.pathname.startsWith('/api/items/')) return;
+		const body = request.postDataJSON() as { action?: string; progress?: number } | null;
+		if (body?.action !== 'progress' || typeof body.progress !== 'number') return;
+		seen.push({ itemId: url.pathname.split('/').pop() ?? '', progress: body.progress });
+	});
+	return seen;
+}
+
+/** The scroller's position as a 0..1 fraction, the same scale as the stored progress. */
+function position(page: Page): Promise<number> {
+	return page.getByTestId('reader-scroll').evaluate((el) => {
+		const max = el.scrollHeight - el.clientHeight;
+		return max > 0 ? el.scrollTop / max : 0;
+	});
+}
+
+async function scrollTo(page: Page, fraction: number): Promise<void> {
+	await page.getByTestId('reader-scroll').evaluate((el, value) => {
+		el.scrollTop = (el.scrollHeight - el.clientHeight) * value;
+	}, fraction);
+}
+
+function setProgress(page: Page, id: string, progress: number) {
+	return page.request.post(`/api/items/${id}`, { data: { action: 'progress', progress } });
+}
+
+/**
+ * Puts The Quiet Web first and A Long Read With Sections second in the inbox, sets their stored
+ * progress and opens the first one. A re-save moves an item to the top, so the order is stable.
+ */
+async function advanceSetup(page: Page, nextProgress: number) {
+	await ensureExtracted(page, '/headings', 'A Long Read With Sections');
+	await ensureExtracted(page, '/article', 'The Quiet Web');
+
+	const nextId = await saveViaApi(page, `${FIXTURE_ORIGIN}/headings`);
+	// The inbox orders by enteredInboxAt, so make sure the two saves do not share a millisecond.
+	await page.waitForTimeout(20);
+	const prevId = await saveViaApi(page, `${FIXTURE_ORIGIN}/article`);
+
+	expect((await setProgress(page, prevId, 0)).ok()).toBe(true);
+	expect((await setProgress(page, nextId, nextProgress)).ok()).toBe(true);
+
+	const after = await page.request.get(`/api/items/next?after=${prevId}`);
+	expect(((await after.json()) as { item: { id: string } | null }).item?.id).toBe(nextId);
+
+	await page.goto(`/item/${prevId}`);
+	await waitForHydration(page);
+	await expect(page.locator('.reader-prose h1')).toHaveText('The Quiet Web');
+
+	// The offsets only mean something when both articles are long enough to scroll.
+	const max = await page
+		.getByTestId('reader-scroll')
+		.evaluate((el) => el.scrollHeight - el.clientHeight);
+	expect(max).toBeGreaterThan(300);
+
+	return { prevId, nextId };
+}
+
+async function advanceCleanup(
+	page: Page,
+	prevId: string,
+	nextId: string,
+	nextWasRead = false
+): Promise<void> {
+	await setProgress(page, prevId, 0);
+	await setProgress(page, nextId, 0);
+	if (nextWasRead) {
+		await page.request.post(`/api/items/${nextId}`, { data: { action: 'unread' } });
+	}
+	// Put The Quiet Web back in the inbox for the rest of the serial suite.
+	await saveViaApi(page, `${FIXTURE_ORIGIN}/article`);
+}
+
+test('e opens an unread next article at the top and saves the previous article to itself', async ({
+	page
+}) => {
+	const { prevId, nextId } = await advanceSetup(page, 0);
+
+	await scrollTo(page, 0.6);
+	// Let the debounced save go through before the navigation, so only the restore is under test.
+	await page.waitForTimeout(1_500);
+
+	const posts = recordProgress(page);
+	await page.keyboard.press('e');
+
+	await expect(page).toHaveURL(new RegExp(`/item/${nextId}$`));
+	await expect(page.locator('.reader-prose h1')).toHaveText('A Long Read With Sections');
+	await expect
+		.poll(() =>
+			page.getByTestId('reader-scroll').evaluate((el) => el.scrollHeight - el.clientHeight)
+		)
+		.toBeGreaterThan(300);
+	await expect.poll(() => page.getByTestId('reader-scroll').evaluate((el) => el.scrollTop)).toBe(0);
+	await expect(page.getByLabel('Reading progress')).toHaveText('0%');
+
+	// Landing on an unread article must not move it or write to it.
+	await page.waitForTimeout(1_500);
+	expect(await page.getByTestId('reader-scroll').evaluate((el) => el.scrollTop)).toBe(0);
+	expect(posts.filter((post) => post.itemId === nextId)).toEqual([]);
+
+	// The article being left keeps its own progress.
+	await page.goto(`/item/${prevId}`);
+	await expect(page.locator('.reader-prose h1')).toHaveText('The Quiet Web');
+	const stored = Number.parseInt(
+		(await page.getByLabel('Reading progress').textContent())?.replace('%', '') ?? '0',
+		10
+	);
+	expect(stored).toBeGreaterThanOrEqual(55);
+	expect(stored).toBeLessThanOrEqual(65);
+
+	await advanceCleanup(page, prevId, nextId);
+});
+
+test('e opens a partly read next article at its saved position; Back restores the previous one', async ({
+	page
+}) => {
+	const { prevId, nextId } = await advanceSetup(page, 0.5);
+	expect((await page.request.post(`/api/items/${nextId}`, { data: { action: 'read' } })).ok()).toBe(
+		true
+	);
+
+	await scrollTo(page, 0.6);
+	await page.waitForTimeout(1_500);
+
+	const posts = recordProgress(page);
+	await page.keyboard.press('e');
+
+	await expect(page).toHaveURL(new RegExp(`/item/${nextId}$`));
+	await expect(page.locator('.reader-prose h1')).toHaveText('A Long Read With Sections');
+	await expect.poll(() => position(page)).toBeGreaterThanOrEqual(0.45);
+	await expect.poll(() => position(page)).toBeLessThanOrEqual(0.55);
+	await expect(page.getByLabel('Reading progress')).toHaveText('50%');
+
+	// Info shows the incoming article's own read state, not the one just marked done.
+	await page.getByRole('tab', { name: 'Info' }).click();
+	await expect(page.getByText('Seen', { exact: true })).toBeVisible();
+
+	await page.waitForTimeout(1_500);
+	expect(posts.filter((post) => post.itemId === nextId)).toEqual([]);
+
+	// Back to the previous article restores its own saved position.
+	await page.goBack();
+	await expect(page.locator('.reader-prose h1')).toHaveText('The Quiet Web');
+	await expect.poll(() => position(page)).toBeGreaterThanOrEqual(0.55);
+	await expect.poll(() => position(page)).toBeLessThanOrEqual(0.65);
+
+	await advanceCleanup(page, prevId, nextId, true);
+});
+
+test('progress pending in the debounce is flushed to the outgoing article on e', async ({
+	page
+}) => {
+	const { prevId, nextId } = await advanceSetup(page, 0);
+
+	const posts = recordProgress(page);
+	await scrollTo(page, 0.6);
+	await expect(page.getByLabel('Reading progress')).toHaveText('60%');
+	// The 800 ms save timer must not have run yet, or the flush is not what is under test.
+	expect(posts.filter((post) => post.itemId === nextId)).toEqual([]);
+
+	await page.keyboard.press('e');
+
+	await expect(page).toHaveURL(new RegExp(`/item/${nextId}$`));
+	await expect(page.locator('.reader-prose h1')).toHaveText('A Long Read With Sections');
+	await expect
+		.poll(() => posts.filter((post) => post.itemId === prevId))
+		.toEqual([expect.objectContaining({ progress: expect.closeTo(0.6, 1) })]);
+
+	// Nothing of the previous article leaks onto the next one.
+	await page.waitForTimeout(1_500);
+	expect(posts.filter((post) => post.itemId === nextId)).toEqual([]);
+
+	await page.goto(`/item/${nextId}`);
+	await expect(page.getByLabel('Reading progress')).toHaveText('0%');
+
+	await advanceCleanup(page, prevId, nextId);
+});
+
+test('pinning does not reset the reading position', async ({ page }) => {
+	const { prevId, nextId } = await advanceSetup(page, 0);
+
+	await scrollTo(page, 0.4);
+	await page.waitForTimeout(1_000);
+
+	const pin = page.getByTestId('reader-pin');
+	await page.keyboard.press('p');
+	await expect(pin).toHaveAttribute('aria-pressed', 'true');
+
+	await expect.poll(() => position(page)).toBeGreaterThanOrEqual(0.35);
+	await expect.poll(() => position(page)).toBeLessThanOrEqual(0.45);
+	await expect(page.getByLabel('Reading progress')).toHaveText('40%');
+
+	await page.keyboard.press('p');
+	await expect(pin).toHaveAttribute('aria-pressed', 'false');
+
+	await advanceCleanup(page, prevId, nextId);
+});
+
 test('j and k move the selection; o and Enter open it; u returns to it', async ({ page }) => {
 	await ensureExtracted(page, '/article', 'The Quiet Web');
 	await ensureExtracted(page, '/second', 'A Second Piece');
@@ -241,7 +448,7 @@ test('j and k move the selection; o and Enter open it; u returns to it', async (
 	await expect(page).toHaveURL(/\?sel=/);
 });
 
-test('opening marks an item read and shift+u marks it unread', async ({ page }) => {
+test('opening leaves an item new; Mark seen and shift+u toggle it', async ({ page }) => {
 	await ensureExtracted(page, '/second', 'A Second Piece');
 
 	const row = () => rowFor(page, 'A Second Piece');
@@ -259,16 +466,41 @@ test('opening marks an item read and shift+u marks it unread', async ({ page }) 
 	await expect(row()).toHaveAttribute('data-read', 'false');
 	await expect.poll(titleWeight).toBe('600');
 
+	// Opening the reader must not send a read/unread action; the title stays bold.
+	const readActions: unknown[] = [];
+	page.on('request', (request) => {
+		if (request.url() !== `${APP_ORIGIN}/api/items/${id}` || request.method() !== 'POST') return;
+		const action = (request.postDataJSON() as { action?: string } | null)?.action;
+		if (action === 'read' || action === 'unread') readActions.push(action);
+	});
+
 	await openTitle(page, 'A Second Piece');
 	await page.getByRole('tab', { name: 'Info' }).click();
-	await expect(page.getByText('Read', { exact: true })).toBeVisible();
+	await expect(page.getByText('New', { exact: true })).toBeVisible();
 
-	// Opening in the reader marks it read, so the inbox row comes back normal weight.
+	await page.getByRole('button', { name: 'Inbox' }).click();
+	await expect(row()).toHaveAttribute('data-read', 'false');
+	await expect.poll(titleWeight).toBe('600');
+	expect(readActions).toEqual([]);
+
+	// The explicit Mark seen button is what marks an item seen now.
+	await openTitle(page, 'A Second Piece');
+	await page.getByRole('tab', { name: 'Info' }).click();
+	const marked = page.waitForResponse(
+		(response) =>
+			response.url() === `${APP_ORIGIN}/api/items/${id}` &&
+			response.request().method() === 'POST' &&
+			(response.request().postDataJSON() as { action?: string } | null)?.action === 'read'
+	);
+	await page.getByRole('button', { name: 'Mark seen' }).click();
+	await marked;
+	await expect(page.getByText('Seen', { exact: true })).toBeVisible();
+
 	await page.getByRole('button', { name: 'Inbox' }).click();
 	await expect(row()).toHaveAttribute('data-read', 'true');
 	await expect.poll(titleWeight).toBe('400');
 
-	// Shift+U in the reader marks it unread again, so the title goes back to semibold.
+	// Shift+U in the reader marks it new again, so the title goes back to semibold.
 	await openTitle(page, 'A Second Piece');
 	const saved = page.waitForResponse(
 		(response) =>
@@ -279,7 +511,7 @@ test('opening marks an item read and shift+u marks it unread', async ({ page }) 
 	await page.keyboard.press('Shift+u');
 	await saved;
 	await page.getByRole('tab', { name: 'Info' }).click();
-	await expect(page.getByText('Unread', { exact: true })).toBeVisible();
+	await expect(page.getByText('New', { exact: true })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Inbox' }).click();
 	await expect(row()).toHaveAttribute('data-read', 'false');

@@ -219,8 +219,9 @@ test('unsubscribe keeps the pinned item, and undo restores the feed and its item
 	expect(pinnedId).toBeTruthy();
 	await page.request.post('/api/triage', { data: { action: 'pin', ids: [pinnedId] } });
 
-	await page.getByTestId('feed-menu').click();
-	await page.getByRole('menuitem', { name: 'Unsubscribe' }).click();
+	await page.goto(`/item/${pinnedId}`);
+	await waitForHydration(page);
+	await page.getByTestId('info-panel').getByRole('button', { name: 'Unsubscribe' }).click();
 
 	await expect(page).toHaveURL('/');
 	await expect(page.getByText('Unsubscribed from Fixture Feed')).toBeVisible();

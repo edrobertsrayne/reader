@@ -12,13 +12,18 @@
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { readingStyle } from '#lib/reading.ts';
+	import { restoreScrollTop, scrollProgress } from '#lib/reading-position.ts';
 	import { hasOriginal, hostname, readingTime, relativeTime } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
+	import { MARKED_NEW, MARK_NEW, MARK_SEEN, NEW_LABEL, SEEN_LABEL } from '#lib/terminology.ts';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
+	import LinkContextMenu from '#lib/components/LinkContextMenu.svelte';
 	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
+	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import type { Typography } from '#lib/server/db/schema.ts';
 	import type { PageProps } from './$types';
 
@@ -26,12 +31,17 @@
 
 	const item = $derived(data.item);
 	const headings = $derived(data.headings);
+	// A primitive so the article-change effect only reruns when the article really changes, not
+	// when invalidateAll() hands back a fresh item object for the same id.
+	const itemId = $derived(item.id);
 	const failed = $derived(item.extractStatus === 'failed');
 	const pending = $derived(item.extractStatus === 'pending');
 	const hasContent = $derived(Boolean(item.content));
 	// Email items have a `mid:` URI instead of a page, so there is nothing to open.
 	const original = $derived(hasOriginal(item.url));
 	const tryingHarder = $derived(pending && hasContent);
+	// Kept items outlive their feed, so the server sends null once the subscription is gone.
+	const feed = $derived(data.feed ?? null);
 
 	let typography = $state<Typography>(untrack(() => data.settings.typography));
 	let sidebarOpen = $state(false);
@@ -46,9 +56,11 @@
 	let scrollbarWidth = $state(0);
 	let restored = $state(false);
 	let articleEl = $state<HTMLElement | null>(null);
+	let bodyEl = $state<HTMLElement | null>(null);
 	let markerEl = $state<HTMLElement | null>(null);
 	let currentBlock: HTMLElement | null = null;
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	let restoreToken = 0;
 	let lastSent = untrack(() => item.progress);
 
 	const activeTab = $derived(tab ?? (headings.length >= 3 ? 'contents' : 'info'));
@@ -104,7 +116,7 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ action: next ? 'read' : 'unread' })
 			});
-			if (!next) toast('Marked unread');
+			if (!next) toast(MARKED_NEW);
 		} catch {
 			read = !next;
 		}
@@ -125,6 +137,12 @@
 
 	function openOriginal() {
 		if (original) window.open(item.url, '_blank', 'noopener,noreferrer');
+	}
+
+	async function unsubscribeItem() {
+		if (!feed) return;
+		// The item and its feed are gone from the reader, so the undo toast is the only way back.
+		await unsubscribeFromFeed(feed, { leave: true });
 	}
 
 	async function runTryHarder() {
@@ -207,8 +225,7 @@
 
 	function currentProgress(): number {
 		if (!scroller) return 0;
-		const max = scroller.scrollHeight - scroller.clientHeight;
-		return max > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / max)) : 0;
+		return scrollProgress(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight);
 	}
 
 	function updateActiveHeading() {
@@ -224,11 +241,11 @@
 		activeHeading = current;
 	}
 
-	async function sendProgress(keepalive = false) {
+	async function sendProgress(id: string, keepalive = false) {
 		if (Math.abs(progress - lastSent) < 0.01) return;
 		lastSent = progress;
 		try {
-			await fetch(`/api/items/${item.id}`, {
+			await fetch(`/api/items/${id}`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ action: 'progress', progress }),
@@ -240,13 +257,67 @@
 	}
 
 	function onScroll() {
+		// The reset and the restore move the scroller before the article is ready; neither is reading.
+		if (!restored) return;
+
 		progress = currentProgress();
 		updateActiveHeading();
 
-		if (!restored) return;
+		// The save belongs to this article, so capture its id now rather than at fetch time.
+		const id = itemId;
 		clearTimeout(saveTimer);
-		saveTimer = setTimeout(() => void sendProgress(), 800);
+		saveTimer = setTimeout(() => void sendProgress(id), 800);
 	}
+
+	/** Resets the per-article state and restores the saved position for the incoming article. */
+	function openItem() {
+		const savedProgress = item.progress;
+
+		clearTimeout(saveTimer);
+		restored = false;
+		progress = lastSent = savedProgress;
+		read = Boolean(item.readAt);
+		activeHeading = headings[0]?.id ?? null;
+		currentBlock = null;
+		placeMarker();
+
+		// Never show the previous article's offset while the new layout settles.
+		if (scroller) scroller.scrollTop = 0;
+
+		const token = ++restoreToken;
+		void tick().then(() => {
+			requestAnimationFrame(() => {
+				requestAnimationFrame(() => {
+					// A later article change makes this restore stale.
+					if (token !== restoreToken) return;
+					if (scroller) {
+						scroller.scrollTop = restoreScrollTop(
+							savedProgress,
+							scroller.scrollHeight,
+							scroller.clientHeight
+						);
+					}
+					progress = savedProgress;
+					restored = true;
+					updateActiveHeading();
+				});
+			});
+		});
+	}
+
+	/** Flushes any pending save to the article being left, never to the incoming one. */
+	function leaveItem(id: string) {
+		clearTimeout(saveTimer);
+		if (restored) void sendProgress(id, true);
+	}
+
+	// Runs for the first article and for every later change (`e`, Back/Forward), because the page
+	// component is reused: itemId is the only tracked value.
+	$effect(() => {
+		const id = itemId;
+		untrack(() => openItem());
+		return () => untrack(() => leaveItem(id));
+	});
 
 	const BLOCK_SELECTOR = 'p, li, h2, h3, h4, h5, h6, pre, figure, table';
 
@@ -325,8 +396,6 @@
 	});
 
 	onMount(() => {
-		if (!read) void setRead(true);
-
 		const phoneQuery = window.matchMedia('(max-width: 767px)');
 		const updatePhone = () => (isPhone = phoneQuery.matches);
 		updatePhone();
@@ -348,31 +417,15 @@
 			registerShortcut('shift+ ', () => stepParagraph(-1))
 		];
 
-		void tick().then(() => {
-			requestAnimationFrame(() => {
-				requestAnimationFrame(() => {
-					if (scroller) {
-						const max = scroller.scrollHeight - scroller.clientHeight;
-						scroller.scrollTop = item.progress * Math.max(0, max);
-					}
-					progress = item.progress;
-					restored = true;
-					updateActiveHeading();
-				});
-			});
-		});
-
 		return () => {
 			for (const stop of unregister) stop();
 			phoneQuery.removeEventListener('change', updatePhone);
-			clearTimeout(saveTimer);
-			void sendProgress(true);
 		};
 	});
 </script>
 
 <svelte:head>
-	<title>{item.title || 'Reading'} · reader</title>
+	<title>{item.title || 'Reading'} · {APP_NAME}</title>
 </svelte:head>
 
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
@@ -404,7 +457,7 @@
 				<Logo />
 			</button>
 			{#if sidebarOpen}
-				<span class="flex-1 truncate text-base font-semibold tracking-tight">reader</span>
+				<span class="flex-1 truncate text-base font-semibold tracking-tight">{APP_NAME}</span>
 				<Icon name="panel-left" size={16} class="text-muted" />
 			{/if}
 		</div>
@@ -607,7 +660,7 @@
 						{/if}
 					</header>
 
-					<div class="reader-body">
+					<div class="reader-body" bind:this={bodyEl}>
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized by extract() before storage -->
 						{@html item.content.html}
 					</div>
@@ -627,6 +680,8 @@
 						</button>
 					</div>
 				</article>
+
+				<LinkContextMenu container={bodyEl} baseUrl={item.url} />
 			{/if}
 		</div>
 	</main>
@@ -687,9 +742,19 @@
 					</a>
 				{/if}
 				<button type="button" class={OUTLINE_BUTTON_CLASS} onclick={() => void setRead(!read)}>
-					{read ? 'Mark unread' : 'Mark read'}
+					{read ? MARK_NEW : MARK_SEEN}
 					<kbd class="ml-auto">⇧u</kbd>
 				</button>
+				{#if feed}
+					<button
+						type="button"
+						class={OUTLINE_BUTTON_CLASS}
+						data-testid="unsubscribe"
+						onclick={() => void unsubscribeItem()}
+					>
+						Unsubscribe
+					</button>
+				{/if}
 			</div>
 
 			{#if hasContent && data.tryHarder && original}
@@ -790,7 +855,7 @@
 							{#if item.wordCount}· {readingTime(item.wordCount)}{/if}
 						</dd>
 						<dt class="text-faint">Status</dt>
-						<dd class="text-text">{read ? 'Read' : 'Unread'}</dd>
+						<dd class="text-text">{read ? SEEN_LABEL : NEW_LABEL}</dd>
 						<dt class="text-faint">Extractor</dt>
 						<dd class="break-all text-text">{item.content?.extractor ?? '—'}</dd>
 						{#if original}

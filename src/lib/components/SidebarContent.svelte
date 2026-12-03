@@ -4,6 +4,7 @@
 	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
 	import Logo from './Logo.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import {
 		ICON_BUTTON_CLASS,
 		OUTLINE_BUTTON_CLASS,
@@ -22,7 +23,6 @@
 	};
 
 	type Props = {
-		email: string;
 		feeds?: FeedLink[];
 		collapsed?: boolean;
 		onCollapse: () => void;
@@ -33,7 +33,6 @@
 	};
 
 	let {
-		email,
 		feeds = [],
 		collapsed = false,
 		onCollapse,
@@ -76,7 +75,7 @@
 	<div class="flex h-header shrink-0 items-center px-2" class:justify-center={collapsed}>
 		{#if !collapsed}
 			<span class="grid size-8 shrink-0 place-items-center"><Logo /></span>
-			<span class="flex-1 truncate text-base font-medium tracking-tight">reader</span>
+			<span class="flex-1 truncate text-base font-medium tracking-tight">{APP_NAME}</span>
 		{/if}
 
 		<button
@@ -191,9 +190,6 @@
 			<Icon name="settings" size={16} class="shrink-0" />
 			{#if !collapsed}<span>Settings</span>{/if}
 		</a>
-		{#if !collapsed}
-			<p class="truncate px-2 pt-2 pb-1 text-sm text-muted" title={email}>{email}</p>
-		{/if}
 		<button
 			type="button"
 			class={[
