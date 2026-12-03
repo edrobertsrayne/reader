@@ -10,6 +10,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Clock from '@lucide/svelte/icons/clock';
 	import Contrast from '@lucide/svelte/icons/contrast';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Inbox from '@lucide/svelte/icons/inbox';
 	import Info from '@lucide/svelte/icons/info';
@@ -35,6 +36,7 @@
 		plus: Plus,
 		'sign-out': LogOut,
 		external: ExternalLink,
+		ellipsis: Ellipsis,
 		'arrow-right': ArrowRight,
 		bookmark: Bookmark,
 		wand: WandSparkles,
