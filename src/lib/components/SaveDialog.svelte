@@ -21,6 +21,7 @@
 	let url = $state('');
 	let error = $state<string | null>(null);
 	let pending = $state(false);
+	let formEl: HTMLFormElement | undefined;
 
 	function reset() {
 		url = '';
@@ -28,8 +29,26 @@
 		pending = false;
 	}
 
+	/**
+	 * Bare Enter inside the dialog submits, the same as clicking "Save article". Buttons keep their
+	 * native meaning, and IME composition and modifier chords are left alone.
+	 */
+	function onContentKeydown(event: KeyboardEvent) {
+		if (event.key !== 'Enter' || event.isComposing) return;
+		if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+
+		const target = event.target;
+		if (!(target instanceof Element) || target.closest('button, [role="button"]')) return;
+
+		// Cancelling the browser's implicit submission keeps the input on one submit path, so a
+		// single Enter can never save twice.
+		event.preventDefault();
+		formEl?.requestSubmit();
+	}
+
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (pending || url.trim().length === 0) return;
 		error = null;
 		pending = true;
 
@@ -51,6 +70,8 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
 		<Dialog.Content
+			tabindex={-1}
+			onkeydown={onContentKeydown}
 			class="fixed top-[18%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
 		>
 			<Dialog.Title class={DIALOG_TITLE_CLASS}>Save article</Dialog.Title>
@@ -58,7 +79,7 @@
 				Paste a URL. It lands in your inbox immediately and is extracted in the background.
 			</Dialog.Description>
 
-			<form class="mt-4" onsubmit={submit}>
+			<form class="mt-4" onsubmit={submit} bind:this={formEl}>
 				<label for="save-url" class="mb-1 block text-sm font-medium text-muted">URL</label>
 				<input
 					id="save-url"
@@ -79,7 +100,7 @@
 				{/if}
 
 				<div class="mt-4 flex justify-end gap-2">
-					<Dialog.Close class={GHOST_BUTTON_CLASS}>Cancel</Dialog.Close>
+					<Dialog.Close type="button" class={GHOST_BUTTON_CLASS}>Cancel</Dialog.Close>
 					<button
 						type="submit"
 						disabled={pending || url.trim().length === 0}
