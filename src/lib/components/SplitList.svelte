@@ -6,6 +6,7 @@
 	import type { Item } from '#lib/server/db/schema.ts';
 	import type { ListCounts, ListFilter } from '#lib/server/items.ts';
 	import { hostname, readingTime, relativeTime } from '#lib/format.ts';
+	import { CHIP_CLASS, CHIP_OFF_CLASS, CHIP_ON_CLASS } from '#lib/ui.ts';
 	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
 
@@ -126,12 +127,7 @@
 				<button
 					type="button"
 					aria-pressed={selected}
-					class={[
-						'flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-base font-medium focus:outline-none focus-visible:border-accent',
-						selected
-							? 'border-border bg-kbd text-text'
-							: 'border-transparent text-muted hover:text-text'
-					]}
+					class={[CHIP_CLASS, selected ? CHIP_ON_CLASS : CHIP_OFF_CLASS]}
 					onclick={() => setFilter(chip.filter)}
 				>
 					{chip.label}

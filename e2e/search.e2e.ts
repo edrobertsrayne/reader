@@ -182,7 +182,7 @@ test('a failed extraction is still findable by title and URL', async ({ page }) 
 
 	const row = results(page).first();
 	await expect(row).toContainText('No Extractable Text');
-	await expect(row).toContainText("couldn't extract");
+	await expect(row).toContainText(/couldn.t extract/i);
 	await expect(row).toHaveAttribute('data-status', 'failed');
 
 	await searchFor(page, 'vanished');

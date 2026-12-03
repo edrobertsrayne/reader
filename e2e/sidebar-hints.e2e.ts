@@ -41,42 +41,37 @@ test('the expanded app sidebar shows no keyboard shortcut hints', async ({ page 
 	);
 });
 
-test('the mobile navigation drawer shows no keyboard shortcut hints', async ({ page }) => {
+test('the phone tab bar shows no keyboard shortcut hints', async ({ page }) => {
 	await page.setViewportSize({ width: 500, height: 800 });
 	await signInAsOwner(page);
 
-	await page.getByRole('button', { name: 'Open navigation' }).click();
-	const drawer = page.getByRole('dialog', { name: 'Navigation' });
-	await expect(drawer).toBeVisible();
+	const tabs = page.getByRole('navigation', { name: 'Main' });
+	await expect(tabs).toBeVisible();
 
-	await expect(drawer.locator('kbd')).toHaveCount(0);
+	await expect(tabs.locator('kbd')).toHaveCount(0);
 	for (const hint of HINTS) {
-		await expect(drawer).not.toContainText(hint);
+		await expect(tabs).not.toContainText(hint);
 	}
-	await expect(drawer.getByRole('link', { name: 'Saved', exact: true })).toBeVisible();
+	for (const tab of ['Inbox', 'Saved', 'Search', 'Library']) {
+		await expect(tabs.getByRole('link', { name: tab, exact: true })).toBeVisible();
+	}
 });
 
-test('the reader left rail shows no keyboard shortcut hints', async ({ page }) => {
+test('the reader has no left rail and its properties rail lists its shortcuts', async ({
+	page
+}) => {
 	await signInAsOwner(page);
 
 	const id = await saveViaApi(page, `${FIXTURE_ORIGIN}/article`);
 	await page.goto(`/item/${id}`);
 	await waitForHydration(page);
 
-	const rail = page.locator('aside').first();
-	const width = async () => (await rail.boundingBox())?.width;
-	if ((await width()) !== 220) {
-		await page.keyboard.press('[');
-		await expect.poll(width).toBe(220);
-	}
+	await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
+	await expect(page.locator('aside')).toHaveCount(1);
 
-	await expect(rail.locator('kbd')).toHaveCount(0);
-	await expect(rail).not.toContainText('collapses this rail');
-	await expect(rail.getByRole('link', { name: 'Inbox', exact: true })).toBeVisible();
-	await expect(rail.getByRole('link', { name: 'Inbox', exact: true })).toHaveAttribute('href', '/');
-
-	// Regression guard: the right info rail keeps its own [ / ] footer.
-	await expect(page.getByTestId('info-panel')).toContainText('this panel');
+	const panel = page.getByTestId('info-panel');
+	await expect(panel).toContainText('Info rail');
+	await expect(panel).toContainText('Back');
 });
 
 test('the views shortcuts still navigate', async ({ page }) => {
@@ -105,7 +100,8 @@ test('the help dialog and the command palette still list the views shortcuts', a
 	await page.keyboard.press('Control+/');
 	const palette = page.getByRole('dialog', { name: 'Command palette' });
 	await expect(palette).toBeVisible();
+	// The palette renders each key of a sequence as its own chip: "g i" reads as "GI".
 	for (const hint of HINTS) {
-		await expect(palette).toContainText(hint);
+		await expect(palette).toContainText(hint.replace(' ', '').toUpperCase());
 	}
 });

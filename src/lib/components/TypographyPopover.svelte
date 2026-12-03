@@ -6,9 +6,11 @@
 	type Props = {
 		typography: Typography;
 		onchange: (typography: Typography) => void;
+		/** Touch-sized trigger for the phone reader. */
+		large?: boolean;
 	};
 
-	let { typography, onchange }: Props = $props();
+	let { typography, onchange, large = false }: Props = $props();
 
 	function update(patch: Partial<Typography>) {
 		onchange({ ...typography, ...patch });
@@ -29,7 +31,10 @@
 
 <Popover.Root>
 	<Popover.Trigger
-		class="flex h-8 items-center rounded-md px-2 text-md font-semibold text-muted hover:bg-hover hover:text-text focus:outline-none data-[state=open]:bg-hover data-[state=open]:text-text"
+		class={[
+			'flex items-center justify-center font-serif font-semibold text-muted hover:bg-hover hover:text-text focus:outline-none focus-visible:bg-hover data-[state=open]:bg-hover data-[state=open]:text-text',
+			large ? 'size-11 rounded-full text-md' : 'size-8 rounded-md text-md'
+		]}
 		aria-label="Typography"
 		title="Typography (Aa)"
 	>

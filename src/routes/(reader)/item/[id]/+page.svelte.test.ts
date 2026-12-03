@@ -52,6 +52,7 @@ function makeData(feed: PageProps['data']['feed']): PageProps['data'] {
 
 	return {
 		feed,
+		position: null,
 		item: {
 			id: 'item-1',
 			userId: 'user-1',
@@ -108,6 +109,11 @@ function renderPage(feed: PageProps['data']['feed']) {
 	return render(ReaderPage, { data: makeData(feed), params: { id: 'item-1' }, form: null });
 }
 
+/** Below 768px the item actions live in the info sheet, which the header button opens. */
+async function openInfoSheet(screen: Awaited<ReturnType<typeof renderPage>>) {
+	await screen.getByRole('button', { name: 'Toggle info panel' }).click();
+}
+
 beforeEach(() => {
 	mocks.goto.mockReset();
 	mocks.invalidateAll.mockReset();
@@ -123,12 +129,14 @@ afterEach(() => {
 describe('reader info panel unsubscribe', () => {
 	it('offers Unsubscribe when the item belongs to a feed', async () => {
 		const screen = await renderPage(FEED);
+		await openInfoSheet(screen);
 
 		await expect.element(screen.getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
 	});
 
 	it('does not offer Unsubscribe for a standalone saved page', async () => {
-		await renderPage(null);
+		const screen = await renderPage(null);
+		await openInfoSheet(screen);
 
 		expect(document.querySelector('[data-testid="unsubscribe"]')).toBeNull();
 	});
@@ -142,6 +150,7 @@ describe('reader info panel unsubscribe', () => {
 			kept: 1
 		});
 		const screen = await renderPage(FEED);
+		await openInfoSheet(screen);
 
 		await screen.getByRole('button', { name: 'Unsubscribe' }).click();
 
@@ -165,6 +174,7 @@ describe('reader info panel unsubscribe', () => {
 			kept: 1
 		});
 		const screen = await renderPage(FEED);
+		await openInfoSheet(screen);
 
 		await screen.getByRole('button', { name: 'Unsubscribe' }).click();
 
@@ -185,6 +195,7 @@ describe('reader info panel unsubscribe', () => {
 	it('shows the error toast and stays on the item when unsubscribing fails', async () => {
 		installFetch({ message: 'Feed not found' }, 404);
 		const screen = await renderPage(FEED);
+		await openInfoSheet(screen);
 
 		await screen.getByRole('button', { name: 'Unsubscribe' }).click();
 

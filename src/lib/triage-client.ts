@@ -1,5 +1,6 @@
 import { invalidateAll } from '$app/navigation';
 import { toast } from 'svelte-sonner';
+import ToastNeutralIcon from '#lib/components/ToastNeutralIcon.svelte';
 import type { SnoozePreset } from '#lib/snooze.ts';
 
 export type TriageAction = 'done' | 'inbox' | 'snooze' | 'pin';
@@ -8,15 +9,6 @@ export type TriageResult = {
 	undoToken: string | null;
 	changed: number;
 	pinned?: boolean;
-};
-
-const TOAST_CLASSES = {
-	toast:
-		'flex items-center gap-3 rounded-lg border border-border bg-bg px-3.5 py-2.5 text-text shadow-lg',
-	title: 'text-[13px] text-text',
-	content: 'flex-1',
-	actionButton:
-		'ml-2 h-7 rounded-md border border-border bg-bg px-2.5 text-[12px] font-medium text-accent hover:bg-hover focus:outline-none'
 };
 
 /** Applies one triage action to one or many items. Returns null when the request failed. */
@@ -61,20 +53,22 @@ export function undoLatest(): Promise<boolean> {
 
 /** Shows an 8-second undo toast tied to the action's server token. */
 export function showUndoToast(message: string, token: string | null): void {
-	const id = toast(message, {
-		duration: 8000,
-		classes: TOAST_CLASSES,
-		action: token
-			? {
-					label: 'Undo',
-					onClick: () => {
-						void requestUndo(token).then((done) => {
-							if (done) toast.dismiss(id);
-						});
-					}
+	const action = token
+		? {
+				label: 'Undo',
+				onClick: () => {
+					void requestUndo(token).then((done) => {
+						if (done) toast.dismiss(id);
+					});
 				}
-			: undefined
-	});
+			}
+		: undefined;
+
+	const options = { duration: 8000, action };
+	const done = /\bdone\b/i.test(message);
+	const id = done
+		? toast.success(message, options)
+		: toast(message, { ...options, icon: ToastNeutralIcon });
 }
 
 function formatWhen(at: Date): string {

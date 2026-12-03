@@ -16,63 +16,68 @@
 
 :root {
 	/*
-	 * Type scale: a minor third (1.2) from a 13px base. Every UI size is a step on this scale;
-	 * change the ratio or base here, not in components. Article body text is separate and follows
-	 * the Aa settings (see article.css).
+	 * Type scale from the design system. Every UI size is one of these steps; change them here,
+	 * not in components. Article body text is separate and follows the Aa settings (see
+	 * article.css).
 	 */
-	--type-base: 13px;
-	--type-ratio: 1.2;
-	--step--1: calc(var(--type-base) / var(--type-ratio)); /* 10.8px: meta, labels, badges, kbd */
-	--step-0: var(--type-base); /* 13px: all UI text and controls */
-	--step-1: calc(var(--step-0) * var(--type-ratio)); /* 15.6px: item and dialog titles */
-	--step-2: calc(var(--step-1) * var(--type-ratio)); /* 18.7px: page headings */
-	--step-3: calc(var(--step-2) * var(--type-ratio)); /* 22.5px: display */
+	--step--1: 12px; /* meta, labels, badges, kbd */
+	--step-0: 13px; /* all UI text and controls */
+	--step-1: 15px; /* item, dialog and header titles */
+	--step-2: 20px; /* page headings */
+	--step-3: 28px; /* display */
 
+	/* Light theme. The frame holds the sidebar; the inset panel (`bg`) holds the content. */
 	--bg: #ffffff;
-	--side: #fafafa;
-	--frame: #f4f4f5;
-	--text: #18181b;
-	--body: #2a2a2e;
-	--muted: #71717a;
-	--faint: #a1a1aa;
-	--border: #ececef;
-	--hover: #f5f5f6;
+	--side: #f3f3f4;
+	--frame: #f3f3f4;
+	--raised: #ffffff;
+	--group: #f8f8f9;
+	--text: #18191b;
+	--body: #2c2e33;
+	--muted: #686c74;
+	--faint: #a3a7ae;
+	--border: #e3e3e6;
+	--soft: #efeff1;
+	--hover: #f4f4f5;
 	--kbd: #f1f1f3;
-	--accent: #3d5a80;
-	--danger: #9a4a3c;
-	--sel: color-mix(in srgb, var(--accent) 8%, var(--bg));
+	--accent: #2f62c4;
+	--success: #2f8a5b;
+	--warning: #a8701e;
+	--danger: #b04a37;
+	--sel: #eef2fa;
 	--overlay: rgb(0 0 0 / 0.32);
-	--feed-icon-0: #3d5a80;
-	--feed-icon-1: #4f6b6b;
-	--feed-icon-2: #6b6045;
-	--feed-icon-3: #7a5145;
-	--feed-icon-4: #56607a;
-	--feed-icon-5: #5b6b4f;
+	/* Feed monograms: muted solids with white initials, the same in both themes. */
+	--feed-icon-fg: #ffffff;
+	--feed-icon-0: #4f6f9a;
+	--feed-icon-1: #5e7a6a;
+	--feed-icon-2: #7a6a4c;
+	--feed-icon-3: #83594d;
+	--feed-icon-4: #5a6584;
+	--feed-icon-5: #666b73;
 
 	color-scheme: light;
 }
 
 .dark {
-	--bg: #0e0e10;
-	--side: #131316;
-	--frame: #09090b;
-	--text: #ededf0;
-	--body: #cfcfd4;
-	--muted: #9a9aa3;
-	--faint: #5f5f68;
-	--border: #232327;
-	--hover: #18181b;
-	--kbd: #1f1f23;
-	--accent: #93abc9;
-	--danger: #d39a8c;
-	--sel: color-mix(in srgb, var(--accent) 14%, var(--bg));
+	--bg: #111214;
+	--side: #0b0c0e;
+	--frame: #0b0c0e;
+	--raised: #1a1b1f;
+	--group: #15161a;
+	--text: #e6e7ea;
+	--body: #c4c7cd;
+	--muted: #8b9099;
+	--faint: #5d626b;
+	--border: #25272c;
+	--soft: #1a1b1f;
+	--hover: #1c1d21;
+	--kbd: #1c1d21;
+	--accent: #7aa2e8;
+	--success: #5fb88a;
+	--warning: #d3a55a;
+	--danger: #e08b7a;
+	--sel: #1a1d24;
 	--overlay: rgb(0 0 0 / 0.55);
-	--feed-icon-0: #93abc9;
-	--feed-icon-1: #8fb3b3;
-	--feed-icon-2: #b8a77e;
-	--feed-icon-3: #c49483;
-	--feed-icon-4: #98a3c2;
-	--feed-icon-5: #9fb08c;
 
 	color-scheme: dark;
 }
@@ -81,6 +86,12 @@
 	--color-bg: var(--bg);
 	--color-side: var(--side);
 	--color-frame: var(--frame);
+	--color-raised: var(--raised);
+	--color-group: var(--group);
+	--color-soft: var(--soft);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-feed-icon-fg: var(--feed-icon-fg);
 	--color-text: var(--text);
 	--color-body: var(--body);
 	--color-muted: var(--muted);
@@ -108,21 +119,20 @@
 	--text-xl: var(--step-3);
 	--text-xl--line-height: 1.2;
 
-	/* Three radii plus rounded-full. */
+	/* Radii: kbd, controls, panels and toasts, dialogs; plus rounded-full. */
 	--radius-*: initial;
 	--radius-sm: 4px;
 	--radius-md: 6px;
 	--radius-lg: 10px;
+	--radius-xl: 12px;
 }
 
-/* Small uppercase heading for groups in sidebars, menus and dialogs. */
+/* Heading for groups in sidebars, menus and dialogs: sentence case, never uppercase. */
 @utility section-label {
-	color: var(--faint);
+	color: var(--muted);
 	font-size: var(--step--1);
-	font-weight: 600;
-	letter-spacing: 0.08em;
+	font-weight: 500;
 	line-height: 1.45;
-	text-transform: uppercase;
 }
 
 @layer base {

@@ -48,6 +48,31 @@ export function filterCondition(filter: ListFilter): SQL | undefined {
 
 export type ListCounts = Record<ListFilter, number>;
 
+export type ViewCounts = Record<ListView, number>;
+
+/** How many items each sidebar view holds, in one query across every state. */
+export function countViewItems(userId: string): ViewCounts {
+	const row = db
+		.select({
+			inbox: sql<number>`coalesce(sum(${item.state} = 'inbox'), 0)`,
+			saved: sql<number>`coalesce(sum(${item.savedAt} is not null), 0)`,
+			done: sql<number>`coalesce(sum(${item.state} = 'done'), 0)`,
+			pinned: sql<number>`coalesce(sum(${item.pinned}), 0)`,
+			all: count()
+		})
+		.from(item)
+		.where(eq(item.userId, userId))
+		.get();
+
+	return {
+		inbox: Number(row?.inbox ?? 0),
+		saved: Number(row?.saved ?? 0),
+		done: Number(row?.done ?? 0),
+		pinned: Number(row?.pinned ?? 0),
+		all: Number(row?.all ?? 0)
+	};
+}
+
 /** How many items each filter leaves in a view or a feed, in one query. */
 export function countListItems(
 	userId: string,

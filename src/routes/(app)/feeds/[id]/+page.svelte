@@ -37,7 +37,14 @@
 		</div>
 	{:else}
 		<div class="mt-4">
-			<ItemList items={data.items} nextCursor={data.nextCursor} view="all" feedId={data.feed.id} />
+			<ItemList
+				items={data.items}
+				nextCursor={data.nextCursor}
+				view="all"
+				feedId={data.feed.id}
+				showHeader={false}
+				timezone={data.settings.timezone}
+			/>
 		</div>
 	{/if}
 </div>

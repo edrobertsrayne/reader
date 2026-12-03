@@ -2,7 +2,9 @@
 	import { Dialog } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import { untrack } from 'svelte';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { authClient } from '#lib/auth-client.ts';
 	import { relativeTime } from '#lib/format.ts';
 	import { APP_NAME } from '#lib/app-name.ts';
 	import {
@@ -21,6 +23,15 @@
 	let timezone = $state(untrack(() => data.settings.timezone));
 	let status = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
 	let message = $state('');
+
+	async function signOut() {
+		const result = await authClient.signOut();
+		if (result.error) {
+			toast.error('Could not sign out.');
+			return;
+		}
+		await goto(resolve('/login'));
+	}
 
 	async function save() {
 		status = 'saving';
@@ -231,6 +242,16 @@
 			{/if}
 		</section>
 	{/if}
+
+	<section class="mt-6 rounded-lg border border-border bg-bg p-4">
+		<h3 class="section-label">This device</h3>
+		<div class="mt-2 flex flex-wrap items-center gap-2">
+			<a href={resolve('/(app)/bookmarklet')} class={OUTLINE_BUTTON_CLASS}> Bookmarklet </a>
+			<button type="button" class={GHOST_BUTTON_CLASS} onclick={() => void signOut()}>
+				Sign out
+			</button>
+		</div>
+	</section>
 </div>
 
 <Dialog.Root bind:open={regenerateOpen}>

@@ -15,11 +15,13 @@
 	);
 </script>
 
-{#if data.items.length === 0}
-	<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[18vh] text-center">
-		<p class="text-base font-medium text-text">{copy[0]}</p>
-		<p class="mt-1 max-w-[300px] text-base leading-relaxed text-muted">{copy[1]}</p>
-	</div>
-{:else}
-	<ItemList items={data.items} nextCursor={data.nextCursor} view={data.view} />
-{/if}
+<ItemList
+	items={data.items}
+	nextCursor={data.nextCursor}
+	view={data.view}
+	filter={data.filter}
+	counts={data.counts}
+	timezone={data.settings.timezone}
+	emptyTitle={copy[0]}
+	emptyBody={copy[1]}
+/>

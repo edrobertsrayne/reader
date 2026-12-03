@@ -1,12 +1,18 @@
 import { fail } from '@sveltejs/kit';
-import { listItems } from '#lib/server/items.ts';
+import { countListItems, listItems, parseListFilter } from '#lib/server/items.ts';
 import { SaveError, saveArticle } from '#lib/server/save.ts';
 import { requireUser } from '#lib/server/session.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ url }) => {
 	const user = requireUser();
-	return listItems(user.id, 'inbox', url.searchParams.get('cursor'));
+	const filter = parseListFilter(url.searchParams.get('filter'));
+
+	return {
+		filter,
+		counts: countListItems(user.id, { view: 'inbox' }),
+		...listItems(user.id, 'inbox', url.searchParams.get('cursor'), filter)
+	};
 };
 
 export const actions = {

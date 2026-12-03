@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { hostname } from '#lib/format.ts';
 import { normalizeUrl, tryNormalizeUrl } from '#lib/url.ts';
 import { now } from '../clock.ts';
@@ -90,6 +90,22 @@ export function listFeedLinks(userId: string) {
 		lastError: row.lastError,
 		faviconUrl: row.faviconPng ? `/api/feeds/${row.id}/favicon` : null
 	}));
+}
+
+/** How many inbox items each feed has, in one grouped query for the sidebar counts. */
+export function countFeedInboxItems(userId: string): Record<string, number> {
+	const rows = db
+		.select({ feedId: item.feedId, total: count() })
+		.from(item)
+		.where(and(eq(item.userId, userId), eq(item.state, 'inbox'), isNotNull(item.feedId)))
+		.groupBy(item.feedId)
+		.all();
+
+	const counts: Record<string, number> = {};
+	for (const row of rows) {
+		if (row.feedId) counts[row.feedId] = row.total;
+	}
+	return counts;
 }
 
 export function getFeed(userId: string, id: string): Feed | null {

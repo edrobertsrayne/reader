@@ -178,7 +178,7 @@ test('a refresh inserts a newly saved item without moving the selection', async 
 	).toBeVisible();
 });
 
-test('on a phone the nav drawer and info sheet open and close, and done works in the reader', async ({
+test('on a phone the tab bar and info sheet open and close, and done works in the reader', async ({
 	page
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
@@ -186,12 +186,9 @@ test('on a phone the nav drawer and info sheet open and close, and done works in
 
 	await expect(page.locator('aside').first()).toBeHidden();
 
-	await page.getByRole('button', { name: 'Open navigation' }).click();
-	const drawer = page.getByRole('dialog', { name: 'Navigation' });
-	await expect(drawer).toBeVisible();
-	await drawer.getByRole('link', { name: /Saved/ }).click();
+	const tabs = page.getByRole('navigation', { name: 'Main' });
+	await tabs.getByRole('link', { name: 'Saved', exact: true }).click();
 	await expect(page).toHaveURL('/saved');
-	await expect(drawer).toBeHidden();
 
 	await openInbox(page);
 	const title = 'Triage Five';

@@ -4,7 +4,13 @@ import { now } from './clock.ts';
 import { db } from './db/index.ts';
 import { feed, feedSeen, item, itemContent, undo, user } from './db/schema.ts';
 import { pollFeedOnce } from './feeds/store.ts';
-import { countListItems, deleteItemForUser, isUrlSaved, listItems } from './items.ts';
+import {
+	countListItems,
+	countViewItems,
+	deleteItemForUser,
+	isUrlSaved,
+	listItems
+} from './items.ts';
 import { markDone } from './triage.ts';
 import { undoLast } from './undo.ts';
 
@@ -385,5 +391,40 @@ describe('inbox filters', () => {
 			feeds: 0,
 			saved: 0
 		});
+	});
+});
+
+describe('sidebar view counts', () => {
+	it('counts every view in one pass, including overlapping saved and pinned items', () => {
+		createItem({ id: 'inbox', userId: 'user-1', normalizedUrl: 'https://e.com/inbox' });
+		createItem({
+			id: 'done-saved',
+			userId: 'user-1',
+			normalizedUrl: 'https://e.com/done',
+			savedAt: now()
+		});
+		createItem({ id: 'snoozed', userId: 'user-1', normalizedUrl: 'https://e.com/snoozed' });
+		createItem({
+			id: 'theirs',
+			userId: 'user-2',
+			normalizedUrl: 'https://e.com/theirs',
+			savedAt: now()
+		});
+
+		db.update(item).set({ state: 'done', pinned: true }).where(eq(item.id, 'done-saved')).run();
+		db.update(item).set({ state: 'snoozed' }).where(eq(item.id, 'snoozed')).run();
+		db.update(item).set({ pinned: true }).where(eq(item.id, 'inbox')).run();
+
+		expect(countViewItems('user-1')).toEqual({
+			inbox: 1,
+			saved: 1,
+			done: 1,
+			pinned: 2,
+			all: 3
+		});
+	});
+
+	it('counts zeros for a new user', () => {
+		expect(countViewItems('user-2')).toEqual({ inbox: 0, saved: 0, done: 0, pinned: 0, all: 0 });
 	});
 });

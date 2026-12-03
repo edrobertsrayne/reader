@@ -5,13 +5,13 @@
 	let { data }: PageProps = $props();
 </script>
 
-{#if data.items.length === 0}
-	<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[18vh] text-center">
-		<p class="text-base font-medium text-text">Your inbox is empty.</p>
-		<p class="mt-1 max-w-[300px] text-base leading-relaxed text-muted">
-			Saved articles and feed items will appear here.
-		</p>
-	</div>
-{:else}
-	<ItemList items={data.items} nextCursor={data.nextCursor} view="inbox" />
-{/if}
+<ItemList
+	items={data.items}
+	nextCursor={data.nextCursor}
+	view="inbox"
+	filter={data.filter}
+	counts={data.counts}
+	timezone={data.settings.timezone}
+	emptyTitle="Your inbox is empty."
+	emptyBody="Saved articles and feed items will appear here."
+/>

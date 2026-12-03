@@ -5,7 +5,8 @@
 	import Icon from './Icon.svelte';
 	import Logo from './Logo.svelte';
 	import { APP_NAME } from '#lib/app-name.ts';
-	import { ICON_BUTTON_CLASS, OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
+	import type { ViewCounts } from '#lib/server/items.ts';
+	import { ICON_BUTTON_CLASS } from '#lib/ui.ts';
 
 	type FeedLink = {
 		id: string;
@@ -18,31 +19,61 @@
 
 	type Props = {
 		feeds?: FeedLink[];
+		feedCounts?: Record<string, number>;
+		counts?: ViewCounts;
 		collapsed?: boolean;
 		onCollapse: () => void;
 		onNavigate?: () => void;
 		onSave: () => void;
 		onAddFeed: () => void;
+		onPalette: () => void;
+		onHelp: () => void;
 		onSignOut: () => void;
 	};
 
 	let {
 		feeds = [],
+		feedCounts = {},
+		counts = { inbox: 0, saved: 0, done: 0, pinned: 0, all: 0 },
 		collapsed = false,
 		onCollapse,
 		onNavigate,
 		onSave,
 		onAddFeed,
+		onPalette,
+		onHelp,
 		onSignOut
 	}: Props = $props();
 
-	const links = [
-		{ href: resolve('/(app)'), path: '/', label: 'Inbox', icon: 'inbox' },
+	type ViewLink = {
+		href: string;
+		path: string;
+		label: string;
+		icon: string;
+		count?: () => number;
+	};
+
+	const links: ViewLink[] = [
+		{
+			href: resolve('/(app)'),
+			path: '/',
+			label: 'Inbox',
+			icon: 'inbox',
+			count: () => counts.inbox
+		},
 		{
 			href: resolve('/(app)/[view]', { view: 'saved' }),
 			path: '/saved',
 			label: 'Saved',
-			icon: 'bookmark'
+			icon: 'bookmark',
+			count: () => counts.saved
+		},
+		{
+			href: resolve('/(app)/[view]', { view: 'pinned' }),
+			path: '/pinned',
+			label: 'Pinned',
+			icon: 'pin',
+			count: () => counts.pinned
 		},
 		{
 			href: resolve('/(app)/[view]', { view: 'done' }),
@@ -51,151 +82,251 @@
 			icon: 'check'
 		},
 		{
-			href: resolve('/(app)/[view]', { view: 'pinned' }),
-			path: '/pinned',
-			label: 'Pinned',
-			icon: 'pin'
-		},
-		{
 			href: resolve('/(app)/[view]', { view: 'all' }),
 			path: '/all',
 			label: 'All',
 			icon: 'list'
 		}
 	];
+
+	const rssFeeds = $derived(feeds.filter((feed) => feed.kind === 'rss'));
+	const emailFeeds = $derived(feeds.filter((feed) => feed.kind === 'email'));
+	const rowClass = 'flex h-7 items-center gap-2.5 rounded-md text-base';
 </script>
 
 <div class="flex h-full flex-col">
-	<div class="flex h-[52px] shrink-0 items-center px-2" class:justify-center={collapsed}>
+	<div class="mb-1.5 flex h-9 shrink-0 items-center gap-1" class:justify-center={collapsed}>
 		{#if !collapsed}
-			<span class="grid size-8 shrink-0 place-items-center"><Logo /></span>
+			<span class="grid size-5 shrink-0 place-items-center"><Logo size={20} /></span>
 			<span class="flex-1 truncate text-base font-semibold tracking-tight">{APP_NAME}</span>
+			<button
+				type="button"
+				class={ICON_BUTTON_CLASS}
+				aria-label="Command palette"
+				title="Search (Ctrl+/)"
+				onclick={onPalette}
+			>
+				<Icon name="search" size={16} />
+			</button>
+			<button
+				type="button"
+				class="grid size-7 shrink-0 place-items-center rounded-md border border-border bg-bg text-text hover:border-muted focus:outline-none focus-visible:border-accent"
+				aria-label="Article"
+				title="Save article (a)"
+				onclick={onSave}
+			>
+				<Icon name="compose" size={15} />
+			</button>
+		{:else}
+			<button
+				type="button"
+				class={ICON_BUTTON_CLASS}
+				aria-label="Expand sidebar"
+				title="Expand sidebar ([)"
+				onclick={onCollapse}
+			>
+				<Icon name="panel-right" size={16} />
+			</button>
 		{/if}
-
-		<button
-			type="button"
-			class={ICON_BUTTON_CLASS}
-			aria-label={collapsed ? 'Expand sidebar' : 'Close navigation'}
-			title={collapsed ? 'Expand sidebar ([)' : 'Close navigation'}
-			onclick={onCollapse}
-		>
-			<Icon name={collapsed ? 'panel-right' : 'panel-left'} size={16} />
-		</button>
 	</div>
 
-	<nav class="mt-1 px-2" aria-label="Views">
+	<nav class="shrink-0 px-2" aria-label="Views">
 		{#each links as link (link.path)}
+			{@const current = page.url.pathname === link.path}
 			<a
 				href={link.href}
 				onclick={onNavigate}
-				aria-current={page.url.pathname === link.path ? 'page' : undefined}
+				aria-label={link.label}
+				aria-current={current ? 'page' : undefined}
 				class={[
-					'flex h-8 items-center gap-2 rounded-md text-base',
-					page.url.pathname === link.path
-						? 'bg-hover font-medium text-accent'
-						: 'text-muted hover:bg-hover hover:text-text',
+					rowClass,
+					current ? 'bg-hover font-medium text-text' : 'text-body hover:bg-hover hover:text-text',
 					collapsed ? 'justify-center' : 'px-2'
 				]}
 				title={collapsed ? link.label : undefined}
 			>
-				<Icon name={link.icon} size={16} class="shrink-0" />
+				<Icon
+					name={link.icon}
+					size={16}
+					class={current ? 'shrink-0 text-text' : 'shrink-0 text-muted'}
+				/>
 				{#if !collapsed}
 					<span class="flex-1 truncate">{link.label}</span>
+					{#if link.count}
+						<span class="text-sm text-muted tabular-nums">{link.count()}</span>
+					{/if}
 				{/if}
 			</a>
 		{/each}
 	</nav>
 
-	{#if !collapsed}
-		<div class="mt-3 grid grid-cols-2 gap-1.5 px-2">
-			<button type="button" class={OUTLINE_BUTTON_CLASS} onclick={onSave}>
-				<Icon name="plus" size={14} />
-				Article
-			</button>
-			<button type="button" class={OUTLINE_BUTTON_CLASS} onclick={onAddFeed}>
-				<Icon name="plus" size={14} />
-				Feed
-			</button>
-		</div>
-	{/if}
+	<div class="min-h-0 flex-1 overflow-y-auto">
+		{#if !collapsed}
+			<section aria-labelledby="sidebar-feeds">
+				<div class="mt-[18px] flex h-7 items-center gap-1.5 px-2">
+					<h2 id="sidebar-feeds" class="section-label">Feeds</h2>
+					<Icon name="chevron-down" size={10} class="text-muted" />
+					<span class="flex-1"></span>
+					<button
+						type="button"
+						class="grid size-5 place-items-center rounded-sm text-muted hover:bg-hover hover:text-text focus:outline-none"
+						aria-label="Feed"
+						title="Add feed (Shift+A)"
+						onclick={onAddFeed}
+					>
+						<Icon name="plus" size={14} />
+					</button>
+				</div>
+				{#each rssFeeds as feed (feed.id)}
+					{@const href = resolve('/(app)/feeds/[id]', { id: feed.id })}
+					{@const count = feedCounts[feed.id] ?? 0}
+					<a
+						{href}
+						onclick={onNavigate}
+						aria-current={page.url.pathname === `/feeds/${feed.id}` ? 'page' : undefined}
+						title={feed.errorCount > 0 ? (feed.lastError ?? 'This feed has errors') : undefined}
+						class={[
+							rowClass,
+							page.url.pathname === `/feeds/${feed.id}`
+								? 'bg-hover font-medium text-text'
+								: feed.errorCount > 0
+									? 'text-muted hover:bg-hover'
+									: 'text-body hover:bg-hover hover:text-text',
+							'px-2'
+						]}
+					>
+						<FeedIcon name={feed.title} faviconUrl={feed.faviconUrl} size={16} />
+						<span class="min-w-0 flex-1 truncate">{feed.title}</span>
+						{#if feed.errorCount > 0}
+							<span
+								class="size-1.5 shrink-0 rounded-full bg-danger"
+								data-testid="feed-error"
+								aria-label={`${feed.errorCount} errors`}
+								title={feed.lastError ?? 'This feed has errors'}
+							></span>
+						{/if}
+						{#if count > 0}
+							<span class="text-sm text-muted tabular-nums">{count}</span>
+						{/if}
+					</a>
+				{/each}
+			</section>
 
-	{#if !collapsed && feeds.length > 0}
-		<nav class="mt-4 min-h-0 flex-1 overflow-y-auto px-2" aria-label="Feeds">
-			<p class="px-2 pb-1 section-label">Feeds</p>
-			{#each feeds as feed (feed.id)}
-				{@const href = resolve('/(app)/feeds/[id]', { id: feed.id })}
-				<a
-					{href}
-					onclick={onNavigate}
-					aria-current={page.url.pathname === `/feeds/${feed.id}` ? 'page' : undefined}
-					title={feed.errorCount > 0 ? (feed.lastError ?? 'This feed has errors') : undefined}
-					class={[
-						'flex h-8 items-center gap-2 rounded-md text-base',
-						page.url.pathname === `/feeds/${feed.id}`
-							? 'bg-hover font-medium text-accent'
-							: 'text-muted hover:bg-hover hover:text-text'
-					]}
-				>
-					<FeedIcon name={feed.title} faviconUrl={feed.faviconUrl} size={16} />
-					<span class="flex-1 truncate">{feed.title}</span>
-					{#if feed.kind === 'email'}
-						<Icon name="mail" size={14} class="shrink-0 text-faint" />
-					{/if}
-					{#if feed.errorCount > 0}
-						<span
-							class="grid size-4 shrink-0 place-items-center rounded-full bg-danger text-sm font-bold text-bg"
-							data-testid="feed-error"
-							aria-label={`${feed.errorCount} errors`}
+			{#if emailFeeds.length > 0}
+				<section aria-labelledby="sidebar-newsletters">
+					<div class="mt-[18px] flex h-7 items-center gap-1.5 px-2">
+						<h2 id="sidebar-newsletters" class="section-label">Newsletters</h2>
+						<Icon name="chevron-down" size={10} class="text-muted" />
+					</div>
+					{#each emailFeeds as feed (feed.id)}
+						{@const href = resolve('/(app)/feeds/[id]', { id: feed.id })}
+						{@const count = feedCounts[feed.id] ?? 0}
+						<a
+							{href}
+							onclick={onNavigate}
+							aria-current={page.url.pathname === `/feeds/${feed.id}` ? 'page' : undefined}
+							title={feed.errorCount > 0 ? (feed.lastError ?? 'This feed has errors') : undefined}
+							class={[
+								rowClass,
+								page.url.pathname === `/feeds/${feed.id}`
+									? 'bg-hover font-medium text-text'
+									: 'text-body hover:bg-hover hover:text-text',
+								'px-2'
+							]}
 						>
-							!
-						</span>
-					{/if}
-				</a>
-			{/each}
-		</nav>
-	{:else}
-		<div class="flex-1"></div>
-	{/if}
+							<Icon name="mail" size={16} class="shrink-0 text-muted" />
+							<span class="min-w-0 flex-1 truncate">{feed.title}</span>
+							{#if feed.errorCount > 0}
+								<span
+									class="size-1.5 shrink-0 rounded-full bg-danger"
+									data-testid="feed-error"
+									aria-label={`${feed.errorCount} errors`}
+									title={feed.lastError ?? 'This feed has errors'}
+								></span>
+							{/if}
+							{#if count > 0}
+								<span class="text-sm text-muted tabular-nums">{count}</span>
+							{/if}
+						</a>
+					{/each}
+				</section>
+			{/if}
+		{/if}
+	</div>
 
-	<div class="mt-auto border-t border-border p-2">
-		<a
-			href={resolve('/(app)/bookmarklet')}
-			onclick={onNavigate}
-			aria-current={page.url.pathname === '/bookmarklet' ? 'page' : undefined}
-			class={[
-				'flex h-8 items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text',
-				collapsed ? 'justify-center' : 'px-2'
-			]}
-			title={collapsed ? 'Bookmarklet' : 'Save from anywhere'}
-		>
-			<Icon name="bookmark" size={16} class="shrink-0" />
-			{#if !collapsed}<span>Bookmarklet</span>{/if}
-		</a>
-		<a
-			href={resolve('/(app)/settings')}
-			onclick={onNavigate}
-			aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
-			class={[
-				'flex h-8 items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text',
-				collapsed ? 'justify-center' : 'px-2'
-			]}
-			title={collapsed ? 'Settings' : undefined}
-		>
-			<Icon name="settings" size={16} class="shrink-0" />
-			{#if !collapsed}<span>Settings</span>{/if}
-		</a>
-		<button
-			type="button"
-			class={[
-				'flex h-8 w-full items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text focus:outline-none',
-				collapsed ? 'justify-center' : 'px-2'
-			]}
-			aria-label="Sign out"
-			title={collapsed ? 'Sign out' : undefined}
-			onclick={onSignOut}
-		>
-			<Icon name="sign-out" size={16} class="shrink-0" />
-			{#if !collapsed}<span>Sign out</span>{/if}
-		</button>
+	<div class="shrink-0 px-2 pb-1">
+		{#if collapsed}
+			<a
+				href={resolve('/(app)/settings')}
+				onclick={onNavigate}
+				aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
+				class={[rowClass, 'justify-center text-muted hover:bg-hover hover:text-text']}
+				title="Settings"
+			>
+				<Icon name="settings" size={16} class="shrink-0" />
+			</a>
+			<button
+				type="button"
+				class={[
+					rowClass,
+					'w-full justify-center text-muted hover:bg-hover hover:text-text focus:outline-none'
+				]}
+				aria-label="Keyboard shortcuts"
+				title="Shortcuts (?)"
+				onclick={onHelp}
+			>
+				<Icon name="help" size={16} class="shrink-0" />
+			</button>
+			<button
+				type="button"
+				class={[
+					rowClass,
+					'w-full justify-center text-muted hover:bg-hover hover:text-text focus:outline-none'
+				]}
+				aria-label="Sign out"
+				title="Sign out"
+				onclick={onSignOut}
+			>
+				<Icon name="sign-out" size={16} class="shrink-0" />
+			</button>
+		{:else}
+			<div class="flex h-7 items-center">
+				<a
+					href={resolve('/(app)/settings')}
+					onclick={onNavigate}
+					aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
+					class={[rowClass, 'min-w-0 flex-1 px-2 text-muted hover:bg-hover hover:text-text']}
+				>
+					<Icon name="settings" size={16} class="shrink-0" />
+					<span class="flex-1">Settings</span>
+				</a>
+				<button
+					type="button"
+					class="grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none"
+					aria-label="Sign out"
+					title="Sign out"
+					onclick={onSignOut}
+				>
+					<Icon name="sign-out" size={16} />
+				</button>
+			</div>
+			<button
+				type="button"
+				class={[
+					rowClass,
+					'w-full px-2 text-muted hover:bg-hover hover:text-text focus:outline-none'
+				]}
+				aria-label="Keyboard shortcuts"
+				onclick={onHelp}
+			>
+				<Icon name="help" size={16} class="shrink-0" />
+				<span class="flex-1 text-left">Shortcuts</span>
+				<span
+					class="inline-grid h-[18px] min-w-[18px] place-items-center rounded-sm border border-border bg-kbd px-1 font-mono text-sm text-muted"
+				>
+					?
+				</span>
+			</button>
+		{/if}
 	</div>
 </div>

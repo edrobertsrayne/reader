@@ -1,8 +1,8 @@
 /**
  * Shared class strings for the app's controls. Sizes come from the type scale and radius tokens in
  * `layout.css`: `text-sm` (meta), `text-base` (UI), `text-md` (titles), `text-lg` (page headings);
- * `rounded-sm` / `rounded-md` / `rounded-lg`. Controls are `h-8`; compact controls inside popovers
- * are `h-7`.
+ * `rounded-sm` / `rounded-md` / `rounded-lg` / `rounded-xl`. Controls are `h-8`; compact controls
+ * inside popovers and filter chips are `h-7`.
  */
 
 /** The one primary button style: outlined, never solid. */
@@ -28,7 +28,7 @@ export const MENU_ITEM_CLASS =
 	'flex h-8 items-center gap-2 rounded-md px-2 text-base text-text outline-none select-none data-highlighted:bg-hover';
 
 /** Dialog surface, title and description. */
-export const DIALOG_CLASS = 'rounded-lg border border-border bg-bg text-text shadow-xl';
+export const DIALOG_CLASS = 'rounded-xl border border-border bg-bg text-text shadow-xl';
 export const DIALOG_TITLE_CLASS = 'text-md font-semibold tracking-tight text-text';
 export const DIALOG_DESCRIPTION_CLASS = 'mt-1 text-base text-muted';
 
@@ -58,3 +58,9 @@ export const COMMAND_INPUT_CLASS =
 export const COMMAND_GROUP_CLASS = 'section-label px-2 pt-2 pb-1';
 export const COMMAND_ITEM_CLASS =
 	'flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-base text-text outline-none select-none data-selected:bg-hover';
+
+/** Filter chip (All, New, Feeds, Saved). Combine with CHIP_ON_CLASS or CHIP_OFF_CLASS. */
+export const CHIP_CLASS =
+	'flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-base font-medium focus:outline-none focus-visible:border-accent';
+export const CHIP_ON_CLASS = 'border-border bg-kbd text-text';
+export const CHIP_OFF_CLASS = 'border-transparent text-muted hover:text-text';
