@@ -6,8 +6,10 @@ import {
 	type OfflineArticle
 } from './offline-store.ts';
 import {
+	cacheOfflineArticle,
 	clearOfflineCache,
 	planSync,
+	switchOfflineUser,
 	syncOffline,
 	toOfflineArticle,
 	type OfflineApi,
@@ -50,6 +52,20 @@ function memoryStorage(initial: Record<string, string> = {}): OfflineStorage & {
 		values,
 		getItem: (key) => values.get(key) ?? null,
 		setItem: (key, value) => void values.set(key, value),
+		removeItem: (key) => void values.delete(key)
+	};
+}
+
+/** Storage that records each pointer write, so a test can assert it happens after the delete. */
+function recordingStorage(initial: Record<string, string>, calls: string[]): OfflineStorage {
+	const values = new Map(Object.entries(initial));
+
+	return {
+		getItem: (key) => values.get(key) ?? null,
+		setItem: (key, value) => {
+			calls.push(`pointer:${value}`);
+			values.set(key, value);
+		},
 		removeItem: (key) => void values.delete(key)
 	};
 }
@@ -287,6 +303,68 @@ describe('clearOfflineCache', () => {
 		await clearOfflineCache(storage, deleter);
 
 		expect(deleter).not.toHaveBeenCalled();
+	});
+});
+
+describe('switchOfflineUser', () => {
+	it('deletes the previous user database before moving the pointer', async () => {
+		const calls: string[] = [];
+		const storage = recordingStorage({ [OFFLINE_USER_KEY]: 'user-a' }, calls);
+		const deleter = vi.fn((userId: string) => {
+			calls.push(`delete:${userId}`);
+			return Promise.resolve();
+		});
+
+		await switchOfflineUser('user-b', storage, deleter);
+
+		expect(calls).toEqual(['delete:user-a', 'pointer:user-b']);
+		expect(storage.getItem(OFFLINE_USER_KEY)).toBe('user-b');
+	});
+
+	it('keeps the pointer without deleting anything for the same user', async () => {
+		const storage = memoryStorage({ [OFFLINE_USER_KEY]: 'user-a' });
+		const deleter = vi.fn(async () => {});
+
+		await switchOfflineUser('user-a', storage, deleter);
+
+		expect(deleter).not.toHaveBeenCalled();
+		expect(storage.getItem(OFFLINE_USER_KEY)).toBe('user-a');
+	});
+
+	it('points at the new user even when the old database cannot be deleted', async () => {
+		const storage = memoryStorage({ [OFFLINE_USER_KEY]: 'user-a' });
+		const deleter = vi.fn(() => Promise.reject(new Error('blocked')));
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+		try {
+			await switchOfflineUser('user-b', storage, deleter);
+		} finally {
+			warn.mockRestore();
+		}
+
+		expect(storage.getItem(OFFLINE_USER_KEY)).toBe('user-b');
+	});
+});
+
+describe('cacheOfflineArticle', () => {
+	it('deletes the previous user database and points at the new user', async () => {
+		const storage = memoryStorage({ [OFFLINE_USER_KEY]: 'user-a' });
+		const deleter = vi.fn(async () => {});
+
+		await cacheOfflineArticle('user-b', article('a', 1), storage, deleter);
+
+		expect(deleter).toHaveBeenCalledWith('user-a');
+		expect(storage.getItem(OFFLINE_USER_KEY)).toBe('user-b');
+	});
+
+	it('does not delete the current user database', async () => {
+		const storage = memoryStorage({ [OFFLINE_USER_KEY]: 'user-a' });
+		const deleter = vi.fn(async () => {});
+
+		await cacheOfflineArticle('user-a', article('a', 1), storage, deleter);
+
+		expect(deleter).not.toHaveBeenCalled();
+		expect(storage.getItem(OFFLINE_USER_KEY)).toBe('user-a');
 	});
 });
 

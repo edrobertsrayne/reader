@@ -20,13 +20,15 @@ export type OfflineStorage = {
 
 export type SyncResult = { fetched: string[]; deleted: string[] };
 
+/** Removes one user's database. Injected so tests can observe the deletion. */
+export type OfflineDeleter = (userId: string) => Promise<void>;
+
 type SyncOptions = {
 	userId: string;
 	store: OfflineStore;
 	api: OfflineApi;
 	storage: OfflineStorage;
-	/** Injected so tests can observe the old user's database being deleted. */
-	deleter?: (userId: string) => Promise<void>;
+	deleter?: OfflineDeleter;
 };
 
 type ServerItem = { id: string; version: number };
@@ -113,6 +115,28 @@ function defaultStorage(): OfflineStorage {
 const defaultApi: OfflineApi = (path) => fetch(path);
 
 /**
+ * Points the cache at `userId`, deleting another user's database first. Both the sync and the
+ * write-through call this, so neither can leave a previous account's articles on disk. A failed
+ * deletion is logged and still moves the pointer, so the next user can never read the old cache.
+ */
+export async function switchOfflineUser(
+	userId: string,
+	storage: OfflineStorage = defaultStorage(),
+	deleter: OfflineDeleter = deleteOfflineStore
+): Promise<void> {
+	const previous = storage.getItem(OFFLINE_USER_KEY);
+	if (previous && previous !== userId) {
+		try {
+			await deleter(previous);
+		} catch (error) {
+			console.warn('Could not delete the previous offline cache', error);
+		}
+	}
+
+	storage.setItem(OFFLINE_USER_KEY, userId);
+}
+
+/**
  * Brings one user's cache up to date. A failed request (network, 401, 5xx) aborts quietly and
  * leaves the cache as it was, so a flaky connection never empties it.
  */
@@ -126,9 +150,7 @@ export async function syncOffline({
 	const empty: SyncResult = { fetched: [], deleted: [] };
 
 	try {
-		const previous = storage.getItem(OFFLINE_USER_KEY);
-		if (previous && previous !== userId) await deleter(previous);
-		storage.setItem(OFFLINE_USER_KEY, userId);
+		await switchOfflineUser(userId, storage, deleter);
 
 		const listing = await api('/api/offline');
 		if (!listing.ok) return empty;
@@ -162,19 +184,32 @@ export async function syncOffline({
 	}
 }
 
-/** Stores a just-opened article, so a later offline visit can render it without a sync. */
-export async function cacheOfflineArticle(userId: string, article: OfflineArticle): Promise<void> {
+/**
+ * Stores a just-opened article, so a later offline visit can render it without a sync. It
+ * switches the user pointer through the same helper as the sync, because this runs before the
+ * layout's onMount sync and would otherwise hide a previous user's database from its cleanup.
+ */
+export async function cacheOfflineArticle(
+	userId: string,
+	article: OfflineArticle,
+	storage: OfflineStorage = defaultStorage(),
+	deleter: OfflineDeleter = deleteOfflineStore
+): Promise<void> {
 	try {
-		defaultStorage().setItem(OFFLINE_USER_KEY, userId);
+		await switchOfflineUser(userId, storage, deleter);
 	} catch (error) {
 		console.warn('Could not record the offline user', error);
 	}
 
-	const store = await openOfflineStore(userId);
 	try {
-		await store.putMany([article]);
-	} finally {
-		store.close();
+		const store = await openOfflineStore(userId);
+		try {
+			await store.putMany([article]);
+		} finally {
+			store.close();
+		}
+	} catch (error) {
+		console.warn('Could not cache the article offline', error);
 	}
 }
 
