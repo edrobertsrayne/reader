@@ -58,6 +58,7 @@
 	data-status={item.extractStatus}
 	data-state={item.state}
 	data-pinned={item.pinned}
+	data-read={item.readAt ? 'true' : 'false'}
 	data-testid="inbox-row"
 >
 	{#if selected && !bulkMode}
@@ -112,7 +113,7 @@
 			</div>
 
 			<div class="mt-0.5 truncate">
-				<span class="text-md font-semibold text-text">
+				<span class={['text-md text-text', item.readAt ? 'font-normal' : 'font-semibold']}>
 					{#if titleHtml !== undefined}
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
 						{@html titleHtml}
