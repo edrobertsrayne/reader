@@ -84,6 +84,13 @@ function makeData(feed: PageProps['data']['feed']): PageProps['data'] {
 			content: null
 		},
 		headings: [],
+		feeds: [],
+		inbox: {
+			filter: 'all',
+			counts: { all: 0, new: 0, feeds: 0, saved: 0 },
+			items: [],
+			nextCursor: null
+		},
 		tryHarder: false,
 		settings: {
 			userId: 'user-1',

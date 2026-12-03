@@ -1,4 +1,4 @@
-import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { tryNormalizeUrl } from '#lib/url.ts';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
@@ -22,6 +22,55 @@ export const LIST_VIEWS: ListView[] = ['inbox', 'saved', 'done', 'pinned', 'all'
 
 export function parseListView(value: string | null | undefined): ListView {
 	return LIST_VIEWS.includes(value as ListView) ? (value as ListView) : 'inbox';
+}
+
+/** Narrows a list to new (never opened), feed or saved items. */
+export type ListFilter = 'all' | 'new' | 'feeds' | 'saved';
+
+export const LIST_FILTERS: ListFilter[] = ['all', 'new', 'feeds', 'saved'];
+
+export function parseListFilter(value: string | null | undefined): ListFilter {
+	return LIST_FILTERS.includes(value as ListFilter) ? (value as ListFilter) : 'all';
+}
+
+export function filterCondition(filter: ListFilter): SQL | undefined {
+	switch (filter) {
+		case 'all':
+			return undefined;
+		case 'new':
+			return isNull(item.readAt);
+		case 'feeds':
+			return isNotNull(item.feedId);
+		case 'saved':
+			return isNotNull(item.savedAt);
+	}
+}
+
+export type ListCounts = Record<ListFilter, number>;
+
+/** How many items each filter leaves in a view or a feed, in one query. */
+export function countListItems(
+	userId: string,
+	source: { view: ListView } | { feedId: string }
+): ListCounts {
+	const scope = 'feedId' in source ? eq(item.feedId, source.feedId) : viewFilter(source.view);
+	const row = db
+		.select({
+			all: count(),
+			new: sql<number>`coalesce(sum(${item.readAt} is null), 0)`,
+			feeds: sql<number>`coalesce(sum(${item.feedId} is not null), 0)`,
+			saved: sql<number>`coalesce(sum(${item.savedAt} is not null), 0)`
+		})
+		.from(item)
+		.where(and(eq(item.userId, userId), scope))
+		.get();
+
+	return {
+		all: row?.all ?? 0,
+		new: Number(row?.new ?? 0),
+		feeds: Number(row?.feeds ?? 0),
+		saved: Number(row?.saved ?? 0)
+	};
 }
 
 export type InboxPage = {
@@ -74,14 +123,18 @@ function sortTime(row: Item, view: ListView): Date {
 export function listItems(
 	userId: string,
 	view: ListView = 'inbox',
-	cursor?: string | null
+	cursor?: string | null,
+	listFilter: ListFilter = 'all'
 ): InboxPage {
 	const sort = viewSort(view);
 	const after = cursor ? decodeCursor(cursor) : null;
 	const filters = [eq(item.userId, userId)];
 
-	const filter = viewFilter(view);
-	if (filter) filters.push(filter);
+	const scope = viewFilter(view);
+	if (scope) filters.push(scope);
+
+	const narrow = filterCondition(listFilter);
+	if (narrow) filters.push(narrow);
 
 	if (after) {
 		filters.push(or(lt(sort, after.at), and(eq(sort, after.at), lt(item.id, after.id)))!);

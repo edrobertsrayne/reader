@@ -11,6 +11,9 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Tablet landscape: the reader shows the inbox list beside the article. */
+@custom-variant split (@media (min-width: 1024px) and (max-width: 1279px));
+
 :root {
 	/*
 	 * Type scale: a minor third (1.2) from a 13px base. Every UI size is a step on this scale;
@@ -27,6 +30,7 @@
 
 	--bg: #ffffff;
 	--side: #fafafa;
+	--frame: #f4f4f5;
 	--text: #18181b;
 	--body: #2a2a2e;
 	--muted: #71717a;
@@ -51,6 +55,7 @@
 .dark {
 	--bg: #0e0e10;
 	--side: #131316;
+	--frame: #09090b;
 	--text: #ededf0;
 	--body: #cfcfd4;
 	--muted: #9a9aa3;
@@ -75,6 +80,7 @@
 @theme inline {
 	--color-bg: var(--bg);
 	--color-side: var(--side);
+	--color-frame: var(--frame);
 	--color-text: var(--text);
 	--color-body: var(--body);
 	--color-muted: var(--muted);

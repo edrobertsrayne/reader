@@ -1,9 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
 import { feed, feedSeen, item, itemContent, undo, user } from './db/schema.ts';
 import { pollFeedOnce } from './feeds/store.ts';
-import { deleteItemForUser, isUrlSaved } from './items.ts';
+import { countListItems, deleteItemForUser, isUrlSaved, listItems } from './items.ts';
 import { markDone } from './triage.ts';
 import { undoLast } from './undo.ts';
 
@@ -314,5 +315,75 @@ describe('deleteItemForUser', () => {
 		expect(deleteItemForUser('user-1', 'searchable')).toBe(true);
 		expect(ftsMatches('wombatzz')).toHaveLength(0);
 		expect(ftsMatches('quokkazz')).toHaveLength(0);
+	});
+});
+
+describe('inbox filters', () => {
+	beforeEach(() => {
+		createFeed('feed-1');
+		createItem({
+			id: 'feed-new',
+			userId: 'user-1',
+			normalizedUrl: 'https://e.com/1',
+			feedId: 'feed-1'
+		});
+		createItem({
+			id: 'feed-seen',
+			userId: 'user-1',
+			normalizedUrl: 'https://e.com/2',
+			feedId: 'feed-1'
+		});
+		createItem({
+			id: 'saved-new',
+			userId: 'user-1',
+			normalizedUrl: 'https://e.com/3',
+			savedAt: now()
+		});
+		createItem({
+			id: 'other-user',
+			userId: 'user-2',
+			normalizedUrl: 'https://e.com/4',
+			savedAt: now()
+		});
+		db.update(item).set({ readAt: now() }).where(eq(item.id, 'feed-seen')).run();
+	});
+
+	const ids = (filter: Parameters<typeof listItems>[3]) =>
+		listItems('user-1', 'inbox', null, filter)
+			.items.map((row) => row.id)
+			.sort();
+
+	it('narrows the list to new, feed or saved items of the user', () => {
+		expect(ids('all')).toEqual(['feed-new', 'feed-seen', 'saved-new']);
+		expect(ids('new')).toEqual(['feed-new', 'saved-new']);
+		expect(ids('feeds')).toEqual(['feed-new', 'feed-seen']);
+		expect(ids('saved')).toEqual(['saved-new']);
+	});
+
+	it('counts what each filter leaves, matching the lists', () => {
+		expect(countListItems('user-1', { view: 'inbox' })).toEqual({
+			all: 3,
+			new: 2,
+			feeds: 2,
+			saved: 1
+		});
+	});
+
+	it('counts the items of one feed', () => {
+		expect(countListItems('user-1', { feedId: 'feed-1' })).toEqual({
+			all: 2,
+			new: 1,
+			feeds: 2,
+			saved: 0
+		});
+	});
+
+	it('counts zeros for an empty view', () => {
+		expect(countListItems('user-1', { view: 'done' })).toEqual({
+			all: 0,
+			new: 0,
+			feeds: 0,
+			saved: 0
+		});
 	});
 });

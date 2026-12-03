@@ -80,6 +80,18 @@ export function listFeeds(userId: string): Feed[] {
 		);
 }
 
+/** The feed fields the sidebar and the tablet rail render. */
+export function listFeedLinks(userId: string) {
+	return listFeeds(userId).map((row) => ({
+		id: row.id,
+		title: displayTitle(row),
+		kind: row.kind,
+		errorCount: row.errorCount,
+		lastError: row.lastError,
+		faviconUrl: row.faviconPng ? `/api/feeds/${row.id}/favicon` : null
+	}));
+}
+
 export function getFeed(userId: string, id: string): Feed | null {
 	return (
 		db
