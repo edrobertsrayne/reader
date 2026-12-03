@@ -21,6 +21,7 @@
 	import { MARKED_NEW, MARK_NEW, MARK_SEEN, NEW_LABEL, SEEN_LABEL } from '#lib/terminology.ts';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
+	import LinkContextMenu from '#lib/components/LinkContextMenu.svelte';
 	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
 	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import type { Typography } from '#lib/server/db/schema.ts';
@@ -55,6 +56,7 @@
 	let scrollbarWidth = $state(0);
 	let restored = $state(false);
 	let articleEl = $state<HTMLElement | null>(null);
+	let bodyEl = $state<HTMLElement | null>(null);
 	let markerEl = $state<HTMLElement | null>(null);
 	let currentBlock: HTMLElement | null = null;
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -658,7 +660,7 @@
 						{/if}
 					</header>
 
-					<div class="reader-body">
+					<div class="reader-body" bind:this={bodyEl}>
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized by extract() before storage -->
 						{@html item.content.html}
 					</div>
@@ -678,6 +680,8 @@
 						</button>
 					</div>
 				</article>
+
+				<LinkContextMenu container={bodyEl} baseUrl={item.url} />
 			{/if}
 		</div>
 	</main>
