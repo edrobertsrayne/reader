@@ -1,8 +1,10 @@
 import { chooseCanonicalUrl, normalizeUrl } from '#lib/url.ts';
+import { BOT_CHALLENGE_MESSAGE, isBotChallenge } from './bot-check.ts';
 import { looksLikeFeed } from './feed-detect.ts';
 import { findCanonicalLink, findPageTitle } from './html-meta.ts';
 import { upsertSavedItem } from './items.ts';
 import { enqueueExtraction } from './jobs/extract.ts';
+import { looksLikePdf } from './pdf.ts';
 import {
 	FetchTimeoutError,
 	FetchUnreachableError,
@@ -55,10 +57,15 @@ export async function saveArticle(userId: string, input: string): Promise<SaveOu
 			headLimit: PROBE_HEAD_BYTES
 		});
 
-		if (looksLikeFeed(page.contentType, page.body)) {
+		if (isBotChallenge(page.status, page.headers, page.body)) {
+			throw new SaveError(BOT_CHALLENGE_MESSAGE);
+		}
+		// A PDF has no feed markup, canonical link or <title> to read from its first bytes.
+		const pdf = looksLikePdf(page.contentType, page.body);
+		if (!pdf && looksLikeFeed(page.contentType, page.body)) {
 			throw new SaveError("That's a feed, not an article. Press shift+a to add a feed.");
 		}
-		if (page.status >= 200 && page.status < 300) {
+		if (!pdf && page.status >= 200 && page.status < 300) {
 			canonical = findCanonicalLink(page.body, page.finalUrl.href);
 			pageTitle = findPageTitle(page.body);
 		}

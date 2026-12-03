@@ -11,6 +11,7 @@ Self-hosted, single-user read-it-later app, inspired by Readwise Reader and Inbo
 - Newsletters by email: a private catch-all address (shown in Settings) collects mail through a Cloudflare Email Worker. Each sender or mailing list becomes a feed, with auto-done off. See [Inbound email](#inbound-email).
 - Snooze presets, server-side one-level undo, auto-done.
 - Reader view extracted with `@mozilla/readability`, sanitized with DOMPurify, with an opt-in Playwright "Try harder" extractor. Typography (Aa) settings are stored server-side.
+- PDFs (up to 25 MB) are read with PDF.js via `unpdf` and laid out into paragraphs and headings. Scanned PDFs without a text layer are not supported. Sites that answer with a bot check (such as a Cloudflare challenge) fail with an explanation instead of retrying.
 - Full-text search over title, author, site and article text (SQLite FTS5).
 - Light and dark themes (follows system, `t` toggles). Responsive below 768px.
 - URL fetching blocks private, loopback and link-local addresses, including after redirects. 15s timeout, 5MB limit.

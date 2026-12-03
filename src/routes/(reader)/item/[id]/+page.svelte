@@ -14,6 +14,7 @@
 	import { readingStyle } from '#lib/reading.ts';
 	import { restoreScrollTop, scrollProgress } from '#lib/reading-position.ts';
 	import { hasOriginal, hostname, readingTime, relativeTime } from '#lib/format.ts';
+	import { isPdfExtractor } from '#lib/extractors.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
@@ -37,6 +38,10 @@
 	// Email items have a `mid:` URI instead of a page, so there is nothing to open.
 	const original = $derived(hasOriginal(item.url));
 	const tryingHarder = $derived(pending && hasContent);
+	// Try harder renders the page in a browser, which has nothing to add to a PDF's text.
+	const canTryHarder = $derived(
+		data.tryHarder && original && !isPdfExtractor(item.content?.extractor)
+	);
 
 	let typography = $state<Typography>(untrack(() => data.settings.typography));
 	let sidebarOpen = $state(false);
@@ -733,7 +738,7 @@
 				</button>
 			</div>
 
-			{#if hasContent && data.tryHarder && original}
+			{#if hasContent && canTryHarder}
 				<button
 					type="button"
 					class={[OUTLINE_BUTTON_CLASS, 'mt-1.5 w-full']}

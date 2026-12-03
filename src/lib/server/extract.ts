@@ -1,7 +1,16 @@
 import { JSDOM } from 'jsdom';
+import { PDF_EXTRACTOR_PREFIX } from '#lib/extractors.ts';
 import { Readability } from '@mozilla/readability';
 import createDOMPurify from 'dompurify';
 import readabilityPackage from '@mozilla/readability/package.json' with { type: 'json' };
+import { getDocumentProxy, getMeta, getResolvedPDFJS } from 'unpdf';
+import {
+	blocksToHtml,
+	layoutPdf,
+	titleFromPdfUrl,
+	usablePdfTitle,
+	type PdfTextItem
+} from './pdf.ts';
 
 export const EXTRACTOR = `readability@${readabilityPackage.version}`;
 
@@ -156,6 +165,24 @@ function headingId(text: string, index: number): string {
 }
 
 /**
+ * Heading ids are assigned after sanitizing: DOMPurify drops ids that would clobber a document
+ * property (`title`, `images`, `links`, `fonts`), which used to empty the Contents tab for those
+ * headings.
+ */
+function assignHeadingIds(container: ParentNode): void {
+	const usedIds = new Map<string, number>();
+	for (const heading of [...container.querySelectorAll('h2, h3')]) {
+		const text = heading.textContent?.trim() ?? '';
+		if (!text) continue;
+		let id = headingId(text, usedIds.size + 1);
+		const count = usedIds.get(id) ?? 0;
+		usedIds.set(id, count + 1);
+		if (count > 0) id = `${id}-${count + 1}`;
+		heading.setAttribute('id', id);
+	}
+}
+
+/**
  * The one extractor: Readability on jsdom, then DOMPurify. Scripts, styles, forms and event
  * handlers are removed, iframes become links, and images stop sending a referrer.
  */
@@ -191,19 +218,7 @@ export function extract(
 		const cleanContainer = document.createElement('div');
 		cleanContainer.innerHTML = clean;
 
-		// Heading ids are assigned after sanitizing: DOMPurify drops ids that would clobber a
-		// document property (`title`, `images`, `links`, `fonts`), which used to empty the Contents
-		// tab for those headings.
-		const usedIds = new Map<string, number>();
-		for (const heading of [...cleanContainer.querySelectorAll('h2, h3')]) {
-			const text = heading.textContent?.trim() ?? '';
-			if (!text) continue;
-			let id = headingId(text, usedIds.size + 1);
-			const count = usedIds.get(id) ?? 0;
-			usedIds.set(id, count + 1);
-			if (count > 0) id = `${id}-${count + 1}`;
-			heading.setAttribute('id', id);
-		}
+		assignHeadingIds(cleanContainer);
 
 		// The reader shows the lead image and byline in its own header, so drop the copies that
 		// Readability kept at the top of the article body.
@@ -257,5 +272,119 @@ export function extract(
 		};
 	} finally {
 		dom.window.close();
+	}
+}
+
+/**
+ * Upright text runs of every page. Rotated runs (margin stamps, chart axis labels) are skipped:
+ * they are never part of the reading order and would otherwise land between paragraphs.
+ */
+async function pdfTextItems(
+	pdf: Awaited<ReturnType<typeof getDocumentProxy>>
+): Promise<PdfTextItem[][]> {
+	const pages: PdfTextItem[][] = [];
+	for (let number = 1; number <= pdf.numPages; number++) {
+		const page = await pdf.getPage(number);
+		const content = await page.getTextContent();
+		const items: PdfTextItem[] = [];
+		for (const item of content.items) {
+			if (!('str' in item)) continue;
+			const [a, b, c, d, x, y] = item.transform as number[];
+			const fontSize = Math.hypot(c, d);
+			if (fontSize <= 0 || Math.abs(b) > fontSize * 0.05 || Math.abs(c) > fontSize * 0.05) {
+				continue;
+			}
+			if (a <= 0 || d <= 0) continue;
+			items.push({ str: item.str, x, y, width: item.width, fontSize, hasEOL: item.hasEOL });
+		}
+		pages.push(items);
+		page.cleanup();
+	}
+	return pages;
+}
+
+function pdfError(error: unknown): ExtractionError {
+	const name = error instanceof Error ? error.name : '';
+	if (name === 'PasswordException') return new ExtractionError('This PDF is password protected.');
+	return new ExtractionError('The PDF could not be read.');
+}
+
+/**
+ * The PDF branch of the one extractor: PDF.js text runs are laid out into paragraphs and headings,
+ * then go through the same sanitizer and heading ids as HTML articles. Records `pdf.js@version`.
+ */
+export async function extractPdf(url: string, bytes: Uint8Array): Promise<ExtractedArticle> {
+	const { version } = await getResolvedPDFJS();
+
+	let pdf;
+	try {
+		// PDF.js may transfer the buffer it is given, so hand it a copy.
+		pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
+	} catch (error) {
+		throw pdfError(error);
+	}
+
+	try {
+		let info;
+		let items;
+		try {
+			({ info } = await getMeta(pdf, { parseDates: true }));
+			items = await pdfTextItems(pdf);
+		} catch (error) {
+			throw pdfError(error);
+		}
+
+		const layout = layoutPdf(items);
+		if (layout.blocks.length === 0) {
+			throw new ExtractionError('This PDF has no text to read. It may be a scanned document.');
+		}
+
+		const hostname = new URL(url).hostname;
+		const title =
+			usablePdfTitle(info.Title) ?? layout.titleCandidate ?? titleFromPdfUrl(url) ?? hostname;
+
+		// The reader shows the title in its own header, so drop the copy at the top of the body.
+		const blocks = [...layout.blocks];
+		const firstHeading = blocks.findIndex((block) => block.kind !== 'p');
+		if (
+			firstHeading >= 0 &&
+			firstHeading < 3 &&
+			blocks[firstHeading].text.toLowerCase() === title.toLowerCase()
+		) {
+			blocks.splice(firstHeading, 1);
+		}
+
+		const dom = new JSDOM('<!doctype html><html><body></body></html>', { url });
+		try {
+			const { document } = dom.window;
+			const container = document.createElement('div');
+			container.innerHTML = sanitizeArticleHtml(blocksToHtml(blocks), document, url);
+			assignHeadingIds(container);
+
+			const text = blocks
+				.map((block) => block.text)
+				.join(' ')
+				.replace(/\s+/g, ' ')
+				.trim();
+			const author = info.Author?.replace(/\s+/g, ' ').trim();
+			const created = info.CreationDate;
+
+			return {
+				title,
+				byline: author || null,
+				siteName: hostname,
+				excerpt: clip(info.Subject?.trim() || text, 220),
+				leadImage: null,
+				contentHtml: container.innerHTML,
+				text,
+				wordCount: text.split(/\s+/).filter(Boolean).length,
+				extractor: `${PDF_EXTRACTOR_PREFIX}${version}`,
+				publishedAt: created instanceof Date && !Number.isNaN(created.getTime()) ? created : null
+			};
+		} finally {
+			dom.window.close();
+		}
+	} finally {
+		await pdf.loadingTask.destroy().catch(() => undefined);
 	}
 }

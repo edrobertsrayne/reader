@@ -41,7 +41,8 @@ function page(body: string, options: { url?: string; status?: number } = {}): Fe
 		contentType: 'text/html',
 		body,
 		etag: null,
-		lastModified: null
+		lastModified: null,
+		headers: new Headers({ 'content-type': 'text/html' })
 	};
 }
 

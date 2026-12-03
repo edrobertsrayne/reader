@@ -3,6 +3,7 @@ import { lookup } from 'node:dns/promises';
 import type { LookupFunction } from 'node:net';
 import { Agent, fetch as undiciFetch, type Response as UndiciResponse } from 'undici';
 import { FETCH_ALLOW_LOOPBACK } from '$app/env/private';
+import { PDF_MAX_BYTES, mayBePdf } from './pdf.ts';
 
 export const USER_AGENT = 'reader/0.1 (+self-hosted)';
 export const FETCH_TIMEOUT_MS = 15_000;
@@ -25,6 +26,8 @@ export type FetchedPage = {
 	body: string;
 	etag: string | null;
 	lastModified: string | null;
+	/** Every response header, for checks such as bot-protection detection. */
+	headers: { get(name: string): string | null };
 };
 
 export type FetchedBytes = {
@@ -34,6 +37,8 @@ export type FetchedBytes = {
 	bytes: Buffer;
 	etag: string | null;
 	lastModified: string | null;
+	/** Every response header, for checks such as bot-protection detection. */
+	headers: { get(name: string): string | null };
 };
 
 type FetchOptions = {
@@ -374,7 +379,7 @@ async function requestValidated(
 async function requestWith<T>(
 	input: string,
 	options: FetchOptions,
-	read: (response: UndiciResponse) => Promise<T>
+	read: (response: UndiciResponse, finalUrl: URL) => Promise<T>
 ): Promise<{ response: UndiciResponse; finalUrl: URL; value: T }> {
 	const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
 	const controller = new AbortController();
@@ -382,7 +387,7 @@ async function requestWith<T>(
 
 	try {
 		const { response, finalUrl } = await requestValidated(input, controller, options);
-		const value = await read(response);
+		const value = await read(response, finalUrl);
 		return { response, finalUrl, value };
 	} catch (error) {
 		translateFetchError(error);
@@ -408,7 +413,8 @@ export async function fetchPage(input: string, options: FetchOptions = {}): Prom
 		contentType: response.headers.get('content-type'),
 		body: value.toString('utf8'),
 		etag: response.headers.get('etag'),
-		lastModified: response.headers.get('last-modified')
+		lastModified: response.headers.get('last-modified'),
+		headers: response.headers
 	};
 }
 
@@ -425,6 +431,37 @@ export async function fetchBytes(input: string, options: FetchOptions = {}): Pro
 		contentType: response.headers.get('content-type'),
 		bytes: value,
 		etag: response.headers.get('etag'),
-		lastModified: response.headers.get('last-modified')
+		lastModified: response.headers.get('last-modified'),
+		headers: response.headers
+	};
+}
+
+/**
+ * Fetches an article that may be an HTML page or a PDF, as bytes. A response whose headers say it
+ * is a PDF may be up to `PDF_MAX_BYTES`; anything else keeps the ordinary page cap.
+ */
+export async function fetchDocument(
+	input: string,
+	options: FetchOptions = {}
+): Promise<FetchedBytes> {
+	const maxBytes = options.maxBytes ?? FETCH_MAX_BYTES;
+	const { response, finalUrl, value } = await requestWith(input, options, (target, url) =>
+		readCapped(
+			target,
+			mayBePdf(target.headers.get('content-type'), url)
+				? Math.max(maxBytes, PDF_MAX_BYTES)
+				: maxBytes,
+			undefined
+		)
+	);
+
+	return {
+		finalUrl,
+		status: response.status,
+		contentType: response.headers.get('content-type'),
+		bytes: value,
+		etag: response.headers.get('etag'),
+		lastModified: response.headers.get('last-modified'),
+		headers: response.headers
 	};
 }

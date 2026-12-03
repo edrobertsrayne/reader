@@ -282,8 +282,12 @@ export async function renderPage(input: string): Promise<{ html: string; finalUr
 					waitUntil: 'domcontentloaded',
 					timeout: RENDER_TIMEOUT_MS
 				});
-			} catch {
+			} catch (error) {
 				if (policy.tooLarge) throw new RenderError('The rendered page was too large.');
+				// Headless Chromium downloads PDFs and other files instead of showing them.
+				if (error instanceof Error && error.message.includes('Download is starting')) {
+					throw new RenderError('This is a file download, not a page the browser can render.');
+				}
 				throw new RenderError('The page could not be rendered in time.');
 			}
 

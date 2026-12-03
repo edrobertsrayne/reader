@@ -1,5 +1,7 @@
+import { isPdfExtractor } from '#lib/extractors.ts';
 import { chooseCanonicalUrl } from '#lib/url.ts';
-import { extract, ExtractionError } from '../extract.ts';
+import { BOT_CHALLENGE_MESSAGE, isBotChallenge } from '../bot-check.ts';
+import { extract, extractPdf, ExtractionError, type ExtractedArticle } from '../extract.ts';
 import { looksLikeFeed } from '../feed-detect.ts';
 import { findCanonicalLink } from '../html-meta.ts';
 import {
@@ -21,16 +23,18 @@ import {
 	renderPage,
 	tryHarderAvailable
 } from '../playwright.ts';
+import { looksLikePdf } from '../pdf.ts';
 import { contentSize, shouldReplaceContent } from '../quality.ts';
 import {
 	FetchTimeoutError,
 	FetchUnreachableError,
 	UrlBlockedError,
-	fetchPage
+	fetchDocument
 } from '../safe-fetch.ts';
 import { PermanentJobError, enqueueJob, registerJob } from './runner.ts';
 
 export const FEED_HINT = 'This looks like a feed. Press shift+a to add a feed.';
+export const PDF_TRY_HARDER_HINT = 'Try harder does not apply to PDFs.';
 
 export type ExtractionMode = 'readability' | 'playwright';
 
@@ -59,6 +63,22 @@ function failureMessage(error: Error): string {
 	return 'Could not extract this article.';
 }
 
+function extractOrFail(run: () => ExtractedArticle): ExtractedArticle {
+	try {
+		return run();
+	} catch (error) {
+		throw error instanceof ExtractionError ? new PermanentJobError(error.message) : error;
+	}
+}
+
+async function extractOrFailAsync(run: () => Promise<ExtractedArticle>): Promise<ExtractedArticle> {
+	try {
+		return await run();
+	} catch (error) {
+		throw error instanceof ExtractionError ? new PermanentJobError(error.message) : error;
+	}
+}
+
 export function registerExtractJob(): void {
 	registerJob('extract', {
 		async run(payload) {
@@ -70,20 +90,22 @@ export function registerExtractJob(): void {
 			const existing = getReaderItem(item.userId, item.id);
 
 			let finalUrl: string;
-			let html: string;
-			let extractor: string | undefined;
+			let html: string | null = null;
+			let extracted;
 
 			if (mode === 'playwright') {
+				if (isPdfExtractor(existing?.content?.extractor)) {
+					throw new PermanentJobError(PDF_TRY_HARDER_HINT);
+				}
 				if (!(await tryHarderAvailable())) {
 					throw new PermanentJobError('The headless browser is not available.');
 				}
 
 				markTryHarderPending(item.id);
 
+				let rendered: { html: string; finalUrl: string };
 				try {
-					const rendered = await renderPage(item.url);
-					finalUrl = rendered.finalUrl;
-					html = rendered.html;
+					rendered = await renderPage(item.url);
 				} catch (error) {
 					if (error instanceof UrlBlockedError || error instanceof RenderError) {
 						throw new PermanentJobError(error.message);
@@ -91,35 +113,45 @@ export function registerExtractJob(): void {
 					throw error;
 				}
 
-				extractor = PLAYWRIGHT_EXTRACTOR;
+				finalUrl = rendered.finalUrl;
+				html = rendered.html;
+				extracted = extractOrFail(() =>
+					extract(rendered.finalUrl, rendered.html, PLAYWRIGHT_EXTRACTOR)
+				);
 			} else {
-				let page;
+				let document;
 				try {
-					page = await fetchPage(item.url);
+					document = await fetchDocument(item.url);
 				} catch (error) {
 					if (error instanceof UrlBlockedError) throw new PermanentJobError(error.message);
 					throw error;
 				}
 
-				if (page.status < 200 || page.status >= 300) {
-					throw new Error(`HTTP ${page.status}`);
+				// Read only the start of the body for the checks; a PDF can be megabytes of binary.
+				const head = document.bytes.subarray(0, 64 * 1024).toString('utf8');
+				if (isBotChallenge(document.status, document.headers, head)) {
+					throw new PermanentJobError(BOT_CHALLENGE_MESSAGE);
 				}
-				if (looksLikeFeed(page.contentType, page.body)) {
-					throw new PermanentJobError(FEED_HINT);
+				if (document.status < 200 || document.status >= 300) {
+					throw new Error(`HTTP ${document.status}`);
 				}
 
-				finalUrl = page.finalUrl.href;
-				html = page.body;
+				finalUrl = document.finalUrl.href;
+
+				if (looksLikePdf(document.contentType, document.bytes)) {
+					extracted = await extractOrFailAsync(() => extractPdf(finalUrl, document.bytes));
+				} else {
+					const body = document.bytes.toString('utf8');
+					if (looksLikeFeed(document.contentType, body)) {
+						throw new PermanentJobError(FEED_HINT);
+					}
+					html = body;
+					extracted = extractOrFail(() => extract(finalUrl, body));
+				}
 			}
 
-			let extracted;
-			try {
-				extracted = extract(finalUrl, html, extractor);
-			} catch (error) {
-				throw error instanceof ExtractionError ? new PermanentJobError(error.message) : error;
-			}
-
-			const declaredCanonical = findCanonicalLink(html, finalUrl);
+			// PDFs declare no canonical link, so they keep the URL they were saved with.
+			const declaredCanonical = html === null ? null : findCanonicalLink(html, finalUrl);
 			let targetId = item.id;
 
 			if (declaredCanonical) {

@@ -1,13 +1,15 @@
 import { json } from '@sveltejs/kit';
+import { isPdfExtractor } from '#lib/extractors.ts';
 import { hasOriginal } from '#lib/format.ts';
 import { requireApiUser } from '#lib/server/session.ts';
 import {
 	getItemById,
+	getReaderItem,
 	markItemRead,
 	markTryHarderPending,
 	setItemProgress
 } from '#lib/server/items.ts';
-import { enqueueTryHarder } from '#lib/server/jobs/extract.ts';
+import { PDF_TRY_HARDER_HINT, enqueueTryHarder } from '#lib/server/jobs/extract.ts';
 import { tryHarderAvailable } from '#lib/server/playwright.ts';
 import type { RequestHandler } from './$types';
 
@@ -42,6 +44,9 @@ export const POST: RequestHandler = async ({ params, request }) => {
 		}
 		if (!hasOriginal(item.url)) {
 			return json({ message: 'There is no page to render for this item.' }, { status: 409 });
+		}
+		if (isPdfExtractor(getReaderItem(user.id, item.id)?.content?.extractor)) {
+			return json({ message: PDF_TRY_HARDER_HINT }, { status: 409 });
 		}
 		if (!(await tryHarderAvailable())) {
 			return json({ message: 'Try harder is not available on this server.' }, { status: 409 });
