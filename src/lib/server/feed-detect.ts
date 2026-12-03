@@ -5,7 +5,7 @@ const FEED_CONTENT_TYPES = [
 	'application/feed+json'
 ];
 
-function baseContentType(contentType: string | null | undefined): string {
+export function baseContentType(contentType: string | null | undefined): string {
 	return (contentType ?? '').split(';')[0].trim().toLowerCase();
 }
 

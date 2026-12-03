@@ -2,6 +2,7 @@ import { chooseCanonicalUrl } from '#lib/url.ts';
 import { extract, ExtractionError } from '../extract.ts';
 import { looksLikeFeed } from '../feed-detect.ts';
 import { findCanonicalLink } from '../html-meta.ts';
+import { PDF_UNSUPPORTED, isPdfContentType } from '../pdf-detect.ts';
 import {
 	applyCanonicalUrl,
 	deleteItemById,
@@ -101,6 +102,10 @@ export function registerExtractJob(): void {
 					throw error;
 				}
 
+				// Before the status check: a PDF origin may answer 403, and a PDF is not retryable.
+				if (isPdfContentType(page.contentType)) {
+					throw new PermanentJobError(PDF_UNSUPPORTED);
+				}
 				if (page.status < 200 || page.status >= 300) {
 					throw new Error(`HTTP ${page.status}`);
 				}

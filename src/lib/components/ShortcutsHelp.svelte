@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
 	import { DIALOG_DESCRIPTION_CLASS, DIALOG_TITLE_CLASS, ICON_BUTTON_CLASS } from '#lib/ui.ts';
+	import { MARK_NEW } from '#lib/terminology.ts';
 	import { Dialog } from 'bits-ui';
 
 	type Props = { open: boolean };
@@ -38,10 +39,10 @@
 		{
 			title: 'Reading and app',
 			items: [
-				['shift+u', 'Mark unread'],
+				['shift+u', MARK_NEW],
 				['v', 'Open original'],
 				['a', 'Save an article'],
-				['ctrl+k / cmd+k', 'Command palette'],
+				['ctrl+/ / cmd+/', 'Command palette'],
 				['/', 'Search everything'],
 				['[', 'Collapse sidebar'],
 				[']', 'Toggle info rail'],
