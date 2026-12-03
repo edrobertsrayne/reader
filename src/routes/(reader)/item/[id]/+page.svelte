@@ -325,8 +325,6 @@
 	});
 
 	onMount(() => {
-		if (!read) void setRead(true);
-
 		const phoneQuery = window.matchMedia('(max-width: 767px)');
 		const updatePhone = () => (isPhone = phoneQuery.matches);
 		updatePhone();
