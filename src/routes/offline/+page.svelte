@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { BADGE_CLASS, GHOST_BUTTON_CLASS, NOTICE_CLASS, OUTLINE_BUTTON_CLASS } from '#lib/ui.ts';
 	import { readingStyle } from '#lib/reading.ts';
 	import { hostname, readingTime } from '#lib/format.ts';
@@ -98,12 +99,12 @@
 </script>
 
 <svelte:head>
-	<title>Offline · reader</title>
+	<title>Offline · {APP_NAME}</title>
 </svelte:head>
 
 <div class="min-h-dvh bg-bg text-text">
 	<header class="flex h-[52px] items-center gap-2 border-b border-border px-4 md:px-6">
-		<span class="text-md font-semibold tracking-tight">reader</span>
+		<span class="text-md font-semibold tracking-tight">{APP_NAME}</span>
 		{#if offline === true}
 			<span class={[BADGE_CLASS, 'bg-bg text-muted']} role="status">Offline</span>
 		{/if}
