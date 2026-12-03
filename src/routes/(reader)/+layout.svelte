@@ -11,7 +11,7 @@
 	import AddFeedDialog from '#lib/components/AddFeedDialog.svelte';
 	import OfflineBadge from '#lib/components/OfflineBadge.svelte';
 	import { isOffline, onConnectivityChange } from '#lib/offline.ts';
-	import { offlineUrlFor } from '#lib/offline-routes.ts';
+	import { offlineUrlFor, shouldRerouteOffline } from '#lib/offline-routes.ts';
 	import {
 		cacheOfflineArticle,
 		startOfflineSync,
@@ -25,9 +25,12 @@
 	let addFeedOpen = $state(false);
 	let offline = $state(false);
 
-	// Offline is read-only: send any internal navigation to the cached reader instead.
-	beforeNavigate(({ to, cancel }) => {
-		if (!to || !isOffline() || to.url.pathname === '/offline') return;
+	// Offline is read-only: send internal navigation to the cached reader instead. External
+	// links and 'leave' navigations (reload, address bar) stay with the browser.
+	beforeNavigate(({ to, type, cancel }) => {
+		if (!to || !isOffline() || !shouldRerouteOffline({ url: to.url, type }, location.origin)) {
+			return;
+		}
 		cancel();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- offlineUrlFor builds an app path
 		void goto(offlineUrlFor(to.url));
