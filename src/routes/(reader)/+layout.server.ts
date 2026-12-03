@@ -4,5 +4,5 @@ import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = () => {
 	const user = requireUser();
-	return { settings: getSettings(user.id) };
+	return { settings: getSettings(user.id), userId: user.id };
 };

@@ -8,7 +8,7 @@ export const load: LayoutServerLoad = () => {
 	const settings = getSettings(user.id);
 
 	return {
-		user: { name: user.name, email: user.email },
+		user: { id: user.id, name: user.name, email: user.email },
 		settings,
 		feeds: listFeeds(user.id).map((row) => ({
 			id: row.id,
