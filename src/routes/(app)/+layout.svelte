@@ -134,7 +134,6 @@
 		class:w-12={!sidebarOpen}
 	>
 		<SidebarContent
-			email={data.user.email}
 			feeds={data.feeds}
 			collapsed={!sidebarOpen}
 			onCollapse={toggleSidebar}
@@ -152,7 +151,6 @@
 			>
 				<Dialog.Title class="sr-only">Navigation</Dialog.Title>
 				<SidebarContent
-					email={data.user.email}
 					feeds={data.feeds}
 					onCollapse={() => (drawerOpen = false)}
 					onNavigate={() => (drawerOpen = false)}
