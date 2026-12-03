@@ -2,7 +2,16 @@ import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm';
 import { tryNormalizeUrl } from '#lib/url.ts';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
-import { feedSeen, item, itemContent, type Item, type ItemContent } from './db/schema.ts';
+import {
+	feed,
+	feedSeen,
+	item,
+	itemContent,
+	undo,
+	type Item,
+	type ItemContent,
+	type UndoRow
+} from './db/schema.ts';
 import type { ExtractedArticle } from './extract.ts';
 
 export const INBOX_PAGE_SIZE = 50;
@@ -130,16 +139,66 @@ export function deleteItemById(itemId: string): void {
 	db.delete(item).where(eq(item.id, itemId)).run();
 }
 
+type DbExecutor = Pick<typeof db, 'insert'>;
+
 /** Skips a feed entry on later polls once its page canonical matched an existing item. */
 export function rememberFeedEntry(
 	feedId: string,
 	guid: string | null,
-	normalizedUrl: string
+	normalizedUrl: string,
+	executor: DbExecutor = db
 ): void {
-	db.insert(feedSeen)
+	executor
+		.insert(feedSeen)
 		.values({ feedId, guid, normalizedUrl, createdAt: now() })
 		.onConflictDoNothing()
 		.run();
+}
+
+function undoReferencesItem(rows: UndoRow[], itemId: string): boolean {
+	return rows.some((row) =>
+		row.kind === 'item'
+			? row.id === itemId
+			: row.kind === 'deleted-item'
+				? row.item.id === itemId
+				: row.keptItemIds.includes(itemId)
+	);
+}
+
+/**
+ * Permanently removes one of the user's items. A feed entry is remembered so the next poll does
+ * not insert it again, and an undo snapshot that could resurrect the row is cleared.
+ */
+export function deleteItemForUser(userId: string, itemId: string): boolean {
+	return db.transaction((tx) => {
+		const row = tx
+			.select()
+			.from(item)
+			.where(and(eq(item.id, itemId), eq(item.userId, userId)))
+			.get();
+		if (!row) return false;
+
+		if (row.feedId) {
+			// feed_seen has an FK with cascade; items kept after an unsubscribe have no feed.
+			const ownedFeed = tx
+				.select({ id: feed.id })
+				.from(feed)
+				.where(and(eq(feed.id, row.feedId), eq(feed.userId, userId)))
+				.get();
+			if (ownedFeed) rememberFeedEntry(row.feedId, row.guid, row.normalizedUrl, tx);
+		}
+
+		tx.delete(item)
+			.where(and(eq(item.id, itemId), eq(item.userId, userId)))
+			.run();
+
+		const saved = tx.select().from(undo).where(eq(undo.userId, userId)).get();
+		if (saved && undoReferencesItem(saved.rows, itemId)) {
+			tx.delete(undo).where(eq(undo.userId, userId)).run();
+		}
+
+		return true;
+	});
 }
 
 /** The inbox row after `afterId` in list order, used when the reader finishes an article. */

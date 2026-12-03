@@ -13,6 +13,10 @@ export const OUTLINE_BUTTON_CLASS =
 export const GHOST_BUTTON_CLASS =
 	'inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-base font-medium text-muted hover:bg-hover hover:text-text focus:outline-none focus-visible:bg-hover focus-visible:text-text disabled:opacity-50';
 
+/** Destructive confirm button. Errors and destructive actions use `danger`, never the accent. */
+export const DANGER_BUTTON_CLASS =
+	'inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-danger/40 bg-bg px-3 text-base font-medium text-danger hover:border-danger hover:bg-danger/5 focus:outline-none focus-visible:border-danger disabled:opacity-50';
+
 /** Square icon-only button. Pair with an aria-label. */
 export const ICON_BUTTON_CLASS =
 	'grid size-8 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none focus-visible:bg-hover focus-visible:text-text';

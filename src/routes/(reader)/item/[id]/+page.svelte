@@ -21,8 +21,9 @@
 	import { MARKED_NEW, MARK_NEW, MARK_SEEN, NEW_LABEL, SEEN_LABEL } from '#lib/terminology.ts';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
+	import DeleteItemDialog from '#lib/components/DeleteItemDialog.svelte';
 	import LinkContextMenu from '#lib/components/LinkContextMenu.svelte';
-	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
+	import { deleteItem, nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
 	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import type { Typography } from '#lib/server/db/schema.ts';
 	import type { PageProps } from './$types';
@@ -47,6 +48,7 @@
 	let sidebarOpen = $state(false);
 	let infoOpen = $state(untrack(() => data.settings.infoOpen));
 	let infoSheetOpen = $state(false);
+	let deleteOpen = $state(false);
 	let isPhone = $state(false);
 	let tab = $state<'contents' | 'info' | null>(null);
 	let progress = $state(untrack(() => item.progress));
@@ -182,6 +184,24 @@
 		const next = await nextInboxItem(item.id);
 		if (next) void goto(resolve('/(reader)/item/[id]', { id: next.id }));
 		else void goto(resolve('/(app)'));
+	}
+
+	async function deleteAndNext(): Promise<boolean> {
+		// The server needs the row to find the following item, so ask before deleting it.
+		const next = await nextInboxItem(item.id);
+		const result = await deleteItem(item.id);
+		if (result === 'failed') return false;
+
+		showUndoToast('Deleted', null);
+		infoSheetOpen = false;
+		sidebarOpen = false;
+
+		if (next && next.id !== item.id) {
+			void goto(resolve('/(reader)/item/[id]', { id: next.id }), { replace: true });
+		} else {
+			void goto(resolve('/(app)'), { replace: true });
+		}
+		return true;
 	}
 
 	async function togglePin() {
@@ -548,6 +568,17 @@
 				>
 					<Icon name="pin" size={16} />
 				</button>
+
+				<button
+					type="button"
+					class={ICON_BUTTON_CLASS}
+					aria-label="Delete"
+					title="Delete…"
+					data-testid="reader-delete"
+					onclick={() => (deleteOpen = true)}
+				>
+					<Icon name="trash" size={16} />
+				</button>
 			</div>
 
 			<span
@@ -880,4 +911,10 @@
 			</p>
 		</div>
 	</aside>
+
+	<DeleteItemDialog
+		bind:open={deleteOpen}
+		title={item.title || hostname(item.url)}
+		onconfirm={deleteAndNext}
+	/>
 </div>

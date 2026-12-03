@@ -74,6 +74,9 @@ function onKeydown(event: KeyboardEvent) {
 	// A modal owns the keyboard: its controls handle Enter and the dialog handles Escape, so a
 	// page shortcut (Enter to open, Escape to clear) must not also run underneath it.
 	if (isModalOpen()) return;
+	// A confirmation dialog owns the keyboard while it is open: Bits handles Escape itself, and a
+	// single-key action such as `e` must not fire behind the dialog.
+	if (document.querySelector('[role="alertdialog"][data-state="open"]')) return;
 	if (event.ctrlKey || event.metaKey || event.altKey) return;
 	if (isEditable(event.target)) return;
 
@@ -107,7 +110,9 @@ function onKeydown(event: KeyboardEvent) {
 function install() {
 	if (installed || typeof window === 'undefined') return;
 	installed = true;
-	window.addEventListener('keydown', onKeydown);
+	// Capture runs before Bits' document-level Escape handler closes an alert dialog, so a key
+	// pressed while the dialog is open never leaks through to a page shortcut afterwards.
+	window.addEventListener('keydown', onKeydown, true);
 }
 
 /** Registers a global shortcut, a space-separated sequence such as `g i`, or `mod+/` (Cmd on Apple, Ctrl elsewhere). */

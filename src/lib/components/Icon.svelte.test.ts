@@ -28,7 +28,8 @@ const iconNames: [string, string][] = [
 	['search', 'search'],
 	['mail', 'mail'],
 	['chevron-left', 'chevron-left'],
-	['chevron-right', 'chevron-right']
+	['chevron-right', 'chevron-right'],
+	['trash', 'trash-2']
 ];
 
 describe('Icon', () => {

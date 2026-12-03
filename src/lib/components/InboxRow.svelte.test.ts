@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { Item } from '#lib/server/db/schema.ts';
 import InboxRow from './InboxRow.svelte';
@@ -100,5 +100,45 @@ describe('InboxRow title weight', () => {
 			expect(title.classList.contains('text-md')).toBe(true);
 			expect(title.classList.contains('text-text')).toBe(true);
 		}
+	});
+});
+
+describe('InboxRow delete action', () => {
+	function rowProps(item: Item, extra: Record<string, unknown> = {}) {
+		return {
+			item,
+			selected: false,
+			bulkMode: false,
+			bulkSelected: false,
+			onselect: noop,
+			onopen: noop,
+			ondone: noop,
+			onpin: noop,
+			oninbox: noop,
+			onsnooze: noop,
+			...extra
+		};
+	}
+
+	it('renders no Delete button when ondelete is not passed', async () => {
+		const { container } = await render(InboxRow, rowProps(makeItem()));
+
+		expect(container.querySelector('[data-triage="delete"]')).toBeNull();
+	});
+
+	it('renders a Delete button that calls ondelete and not ondone', async () => {
+		const ondelete = vi.fn();
+		const ondone = vi.fn();
+		const { container } = await render(InboxRow, rowProps(makeItem(), { ondelete, ondone }));
+
+		const button = container.querySelector('[data-triage="delete"]');
+		expect(button).not.toBeNull();
+		expect(button?.getAttribute('aria-label')).toBe('Delete');
+		expect(button?.getAttribute('title')).toBe('Delete…');
+
+		(button as HTMLElement).click();
+
+		expect(ondelete).toHaveBeenCalledTimes(1);
+		expect(ondone).toHaveBeenCalledTimes(0);
 	});
 });

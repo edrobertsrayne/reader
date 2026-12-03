@@ -6,8 +6,16 @@
 	import { page } from '$app/state';
 	import type { Item } from '#lib/server/db/schema.ts';
 	import type { ListView } from '#lib/server/items.ts';
+	import { hostname } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
-	import { showUndoToast, triage, triageMessage, type TriageAction } from '#lib/triage-client.ts';
+	import {
+		deleteItem,
+		showUndoToast,
+		triage,
+		triageMessage,
+		type TriageAction
+	} from '#lib/triage-client.ts';
+	import DeleteItemDialog from './DeleteItemDialog.svelte';
 	import Icon from './Icon.svelte';
 	import InboxRow from './InboxRow.svelte';
 	import SnoozeMenu from './SnoozeMenu.svelte';
@@ -28,6 +36,7 @@
 	let selectedId = $state<string | null>(
 		untrack(() => page.url.searchParams.get('sel') ?? items[0]?.id ?? null)
 	);
+	let deleteTarget = $state<Item | null>(null);
 	const bulk = new SvelteSet<string>();
 
 	const bulkIds = $derived([...bulk]);
@@ -188,6 +197,43 @@
 		void applyTriage(action, ids);
 	}
 
+	function deleteTitle(target: Item): string {
+		return target.title.trim() || hostname(target.url);
+	}
+
+	// The dialog's open state is derived from `deleteTarget`, so closing it (Cancel, Escape, the
+	// overlay) clears the target here rather than only inside the dialog.
+	function getDeleteOpen(): boolean {
+		return deleteTarget !== null;
+	}
+
+	function setDeleteOpen(open: boolean): void {
+		if (!open) deleteTarget = null;
+	}
+
+	async function confirmDelete(): Promise<boolean> {
+		const target = deleteTarget;
+		if (!target) return false;
+
+		const result = await deleteItem(target.id);
+		if (result === 'failed') return false;
+
+		const indexBefore = rows.findIndex((row) => row.id === selectedId);
+		rows = rows.filter((row) => row.id !== target.id);
+		bulk.delete(target.id);
+
+		if (selectedId && !rows.some((row) => row.id === selectedId)) {
+			const next = rows[Math.min(Math.max(indexBefore, 0), rows.length - 1)];
+			selectedId = next?.id ?? null;
+			updateSelectionUrl(selectedId);
+		}
+
+		showUndoToast('Deleted', null);
+		deleteTarget = null;
+		await invalidateAll();
+		return true;
+	}
+
 	function openSnooze() {
 		if (bulkMode) {
 			document.getElementById('bulk-snooze-trigger')?.click();
@@ -311,9 +357,16 @@
 			oninbox={() => void applyTriage('inbox', [row.id])}
 			onsnooze={(at: Date) => void applyTriage('snooze', [row.id], at)}
 			onbulkstart={() => startBulk(row.id)}
+			ondelete={() => (deleteTarget = row)}
 		/>
 	{/each}
 </ul>
+
+<DeleteItemDialog
+	bind:open={getDeleteOpen, setDeleteOpen}
+	title={deleteTarget ? deleteTitle(deleteTarget) : ''}
+	onconfirm={confirmDelete}
+/>
 {#if cursor}
 	<div bind:this={sentinel} class="flex h-10 items-center justify-center">
 		{#if loading}<span class="text-sm text-faint">Loading…</span>{/if}
