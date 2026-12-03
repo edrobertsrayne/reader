@@ -4,7 +4,7 @@ import { THEME_COOKIE } from '#lib/theme.ts';
 import type { LayoutServerLoad } from './$types';
 
 /** Pages that render for signed-out visitors instead of bouncing to the login page. */
-const PUBLIC_PATHS: Record<string, true> = { '/login': true, '/save': true };
+const PUBLIC_PATHS: Record<string, true> = { '/login': true, '/save': true, '/offline': true };
 
 const ONE_YEAR = 60 * 60 * 24 * 365;
 

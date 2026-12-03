@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Dialog } from 'bits-ui';
@@ -8,9 +8,13 @@
 	import { ICON_BUTTON_CLASS } from '#lib/ui.ts';
 	import SidebarContent from '#lib/components/SidebarContent.svelte';
 	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
+	import OfflineBadge from '#lib/components/OfflineBadge.svelte';
 	import { authClient } from '#lib/auth-client.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import { toggleTheme as toggleThemeClass } from '#lib/theme.ts';
+	import { isOffline, onConnectivityChange } from '#lib/offline.ts';
+	import { offlineUrlFor } from '#lib/offline-routes.ts';
+	import { clearOfflineCache, startOfflineSync } from '#lib/offline-sync.ts';
 	import CommandPalette from '#lib/components/CommandPalette.svelte';
 	import SaveDialog from '#lib/components/SaveDialog.svelte';
 	import ClipboardPrompt from '#lib/components/ClipboardPrompt.svelte';
@@ -25,6 +29,15 @@
 	let drawerOpen = $state(false);
 	let helpOpen = $state(false);
 	let paletteOpen = $state(false);
+	let offline = $state(false);
+
+	// Offline is read-only: send any internal navigation to the cached reader instead.
+	beforeNavigate(({ to, cancel }) => {
+		if (!to || !isOffline() || to.url.pathname === '/offline') return;
+		cancel();
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- offlineUrlFor builds an app path
+		void goto(offlineUrlFor(to.url));
+	});
 
 	const titles: Record<string, string> = {
 		'/': 'Inbox',
@@ -88,12 +101,24 @@
 			console.error('Could not sign out', result.error);
 			return;
 		}
+		// The cached articles are per user and must not survive the sign-out.
+		await clearOfflineCache();
 		await goto(resolve('/login'));
 	}
 
 	onMount(() => {
 		const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 		if (timezone && !data.settings.timezone) void saveSettings({ timezone });
+
+		startOfflineSync(data.user.id);
+		offline = isOffline();
+		const stopConnectivity = onConnectivityChange((online) => {
+			offline = !online;
+			if (!online && page.url.pathname !== '/offline') {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- offlineUrlFor builds an app path
+				void goto(offlineUrlFor(page.url), { replace: true });
+			}
+		});
 
 		const unregisterTheme = registerShortcut('t', toggleTheme);
 		const unregisterSidebar = registerShortcut('[', toggleNavigation);
@@ -103,6 +128,7 @@
 			unregisterTheme();
 			unregisterSidebar();
 			unregisterSave();
+			stopConnectivity();
 		};
 	});
 </script>
@@ -199,3 +225,9 @@
 		</div>
 	</main>
 </div>
+
+{#if offline}
+	<div class="pointer-events-none fixed right-3 bottom-3 z-50">
+		<OfflineBadge />
+	</div>
+{/if}
