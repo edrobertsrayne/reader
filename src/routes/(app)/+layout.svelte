@@ -178,7 +178,7 @@
 				type="button"
 				class={ICON_BUTTON_CLASS}
 				aria-label="Command palette"
-				title="Command palette (Ctrl+K)"
+				title="Command palette (Ctrl+/)"
 				onclick={() => (paletteOpen = true)}
 			>
 				<Icon name="search" size={16} />

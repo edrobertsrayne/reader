@@ -359,7 +359,7 @@ test('e opens a partly read next article at its saved position; Back restores th
 
 	// Info shows the incoming article's own read state, not the one just marked done.
 	await page.getByRole('tab', { name: 'Info' }).click();
-	await expect(page.getByText('Read', { exact: true })).toBeVisible();
+	await expect(page.getByText('Seen', { exact: true })).toBeVisible();
 
 	await page.waitForTimeout(1_500);
 	expect(posts.filter((post) => post.itemId === nextId)).toEqual([]);
@@ -448,7 +448,7 @@ test('j and k move the selection; o and Enter open it; u returns to it', async (
 	await expect(page).toHaveURL(/\?sel=/);
 });
 
-test('opening leaves an item unread; Mark read and shift+u toggle it', async ({ page }) => {
+test('opening leaves an item new; Mark seen and shift+u toggle it', async ({ page }) => {
 	await ensureExtracted(page, '/second', 'A Second Piece');
 
 	const row = () => rowFor(page, 'A Second Piece');
@@ -476,14 +476,14 @@ test('opening leaves an item unread; Mark read and shift+u toggle it', async ({ 
 
 	await openTitle(page, 'A Second Piece');
 	await page.getByRole('tab', { name: 'Info' }).click();
-	await expect(page.getByText('Unread', { exact: true })).toBeVisible();
+	await expect(page.getByText('New', { exact: true })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Inbox' }).click();
 	await expect(row()).toHaveAttribute('data-read', 'false');
 	await expect.poll(titleWeight).toBe('600');
 	expect(readActions).toEqual([]);
 
-	// The explicit Mark read button is what marks an item read now.
+	// The explicit Mark seen button is what marks an item seen now.
 	await openTitle(page, 'A Second Piece');
 	await page.getByRole('tab', { name: 'Info' }).click();
 	const marked = page.waitForResponse(
@@ -492,15 +492,15 @@ test('opening leaves an item unread; Mark read and shift+u toggle it', async ({ 
 			response.request().method() === 'POST' &&
 			(response.request().postDataJSON() as { action?: string } | null)?.action === 'read'
 	);
-	await page.getByRole('button', { name: 'Mark read' }).click();
+	await page.getByRole('button', { name: 'Mark seen' }).click();
 	await marked;
-	await expect(page.getByText('Read', { exact: true })).toBeVisible();
+	await expect(page.getByText('Seen', { exact: true })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Inbox' }).click();
 	await expect(row()).toHaveAttribute('data-read', 'true');
 	await expect.poll(titleWeight).toBe('400');
 
-	// Shift+U in the reader marks it unread again, so the title goes back to semibold.
+	// Shift+U in the reader marks it new again, so the title goes back to semibold.
 	await openTitle(page, 'A Second Piece');
 	const saved = page.waitForResponse(
 		(response) =>
@@ -511,7 +511,7 @@ test('opening leaves an item unread; Mark read and shift+u toggle it', async ({ 
 	await page.keyboard.press('Shift+u');
 	await saved;
 	await page.getByRole('tab', { name: 'Info' }).click();
-	await expect(page.getByText('Unread', { exact: true })).toBeVisible();
+	await expect(page.getByText('New', { exact: true })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Inbox' }).click();
 	await expect(row()).toHaveAttribute('data-read', 'false');
