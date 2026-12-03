@@ -2,6 +2,7 @@ import { json } from '@sveltejs/kit';
 import { hasOriginal } from '#lib/format.ts';
 import { requireApiUser } from '#lib/server/session.ts';
 import {
+	deleteItemForUser,
 	getItemById,
 	markItemRead,
 	markTryHarderPending,
@@ -10,6 +11,17 @@ import {
 import { enqueueTryHarder } from '#lib/server/jobs/extract.ts';
 import { tryHarderAvailable } from '#lib/server/playwright.ts';
 import type { RequestHandler } from './$types';
+
+/** Permanently deletes one of the caller's items. No body is read and no undo token is issued. */
+export const DELETE: RequestHandler = ({ params }) => {
+	const user = requireApiUser();
+
+	if (!deleteItemForUser(user.id, params.id)) {
+		return json({ message: 'Article not found' }, { status: 404 });
+	}
+
+	return json({ ok: true });
+};
 
 export const POST: RequestHandler = async ({ params, request }) => {
 	const user = requireApiUser();

@@ -24,6 +24,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import SquareCheck from '@lucide/svelte/icons/square-check';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import WandSparkles from '@lucide/svelte/icons/wand-sparkles';
 	import X from '@lucide/svelte/icons/x';
 
@@ -52,7 +53,8 @@
 		search: Search,
 		mail: Mail,
 		'chevron-left': ChevronLeft,
-		'chevron-right': ChevronRight
+		'chevron-right': ChevronRight,
+		trash: Trash2
 	};
 
 	let {

@@ -18,6 +18,8 @@
 		oninbox: () => void;
 		onsnooze: (at: Date) => void;
 		onbulkstart?: () => void;
+		/** Rendered as one more row action; omitted where the row has no delete flow. */
+		ondelete?: () => void;
 		/** Escaped HTML with matching words marked; omitted outside search results. */
 		titleHtml?: string;
 		snippetHtml?: string | null;
@@ -37,6 +39,7 @@
 		oninbox,
 		onsnooze,
 		onbulkstart,
+		ondelete,
 		titleHtml,
 		snippetHtml,
 		showState = false
@@ -234,6 +237,19 @@
 				onclick={onbulkstart}
 			>
 				<Icon name="select" size={16} />
+			</button>
+		{/if}
+
+		{#if ondelete}
+			<button
+				type="button"
+				class={actionClass}
+				aria-label="Delete"
+				title="Delete…"
+				data-triage="delete"
+				onclick={ondelete}
+			>
+				<Icon name="trash" size={16} />
 			</button>
 		{/if}
 

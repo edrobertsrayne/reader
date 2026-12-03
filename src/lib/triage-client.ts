@@ -135,3 +135,18 @@ export async function nextInboxItem(afterId: string): Promise<{ id: string } | n
 		return null;
 	}
 }
+
+/**
+ * Permanently deletes one item. `missing` means the item was already gone, so callers treat it the
+ * same as `deleted`; only `failed` keeps the item on screen.
+ */
+export async function deleteItem(id: string): Promise<'deleted' | 'missing' | 'failed'> {
+	try {
+		const response = await fetch(`/api/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
+		if (response.ok) return 'deleted';
+		if (response.status === 404) return 'missing';
+		return 'failed';
+	} catch {
+		return 'failed';
+	}
+}
