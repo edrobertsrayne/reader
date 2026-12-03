@@ -12,10 +12,12 @@
 	import { page } from '$app/state';
 	import { toast } from 'svelte-sonner';
 	import { readingStyle } from '#lib/reading.ts';
+	import { restoreScrollTop, scrollProgress } from '#lib/reading-position.ts';
 	import { hasOriginal, hostname, readingTime, relativeTime } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
 	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
@@ -26,6 +28,9 @@
 
 	const item = $derived(data.item);
 	const headings = $derived(data.headings);
+	// A primitive so the article-change effect only reruns when the article really changes, not
+	// when invalidateAll() hands back a fresh item object for the same id.
+	const itemId = $derived(item.id);
 	const failed = $derived(item.extractStatus === 'failed');
 	const pending = $derived(item.extractStatus === 'pending');
 	const hasContent = $derived(Boolean(item.content));
@@ -49,6 +54,7 @@
 	let markerEl = $state<HTMLElement | null>(null);
 	let currentBlock: HTMLElement | null = null;
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
+	let restoreToken = 0;
 	let lastSent = untrack(() => item.progress);
 
 	const activeTab = $derived(tab ?? (headings.length >= 3 ? 'contents' : 'info'));
@@ -207,8 +213,7 @@
 
 	function currentProgress(): number {
 		if (!scroller) return 0;
-		const max = scroller.scrollHeight - scroller.clientHeight;
-		return max > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / max)) : 0;
+		return scrollProgress(scroller.scrollTop, scroller.scrollHeight, scroller.clientHeight);
 	}
 
 	function updateActiveHeading() {
@@ -224,11 +229,11 @@
 		activeHeading = current;
 	}
 
-	async function sendProgress(keepalive = false) {
+	async function sendProgress(id: string, keepalive = false) {
 		if (Math.abs(progress - lastSent) < 0.01) return;
 		lastSent = progress;
 		try {
-			await fetch(`/api/items/${item.id}`, {
+			await fetch(`/api/items/${id}`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ action: 'progress', progress }),
@@ -240,13 +245,67 @@
 	}
 
 	function onScroll() {
+		// The reset and the restore move the scroller before the article is ready; neither is reading.
+		if (!restored) return;
+
 		progress = currentProgress();
 		updateActiveHeading();
 
-		if (!restored) return;
+		// The save belongs to this article, so capture its id now rather than at fetch time.
+		const id = itemId;
 		clearTimeout(saveTimer);
-		saveTimer = setTimeout(() => void sendProgress(), 800);
+		saveTimer = setTimeout(() => void sendProgress(id), 800);
 	}
+
+	/** Resets the per-article state and restores the saved position for the incoming article. */
+	function openItem() {
+		const savedProgress = item.progress;
+
+		clearTimeout(saveTimer);
+		restored = false;
+		progress = lastSent = savedProgress;
+		read = Boolean(item.readAt);
+		activeHeading = headings[0]?.id ?? null;
+		currentBlock = null;
+		placeMarker();
+
+		// Never show the previous article's offset while the new layout settles.
+		if (scroller) scroller.scrollTop = 0;
+
+		const token = ++restoreToken;
+		void tick().then(() => {
+			requestAnimationFrame(() => {
+				requestAnimationFrame(() => {
+					// A later article change makes this restore stale.
+					if (token !== restoreToken) return;
+					if (scroller) {
+						scroller.scrollTop = restoreScrollTop(
+							savedProgress,
+							scroller.scrollHeight,
+							scroller.clientHeight
+						);
+					}
+					progress = savedProgress;
+					restored = true;
+					updateActiveHeading();
+				});
+			});
+		});
+	}
+
+	/** Flushes any pending save to the article being left, never to the incoming one. */
+	function leaveItem(id: string) {
+		clearTimeout(saveTimer);
+		if (restored) void sendProgress(id, true);
+	}
+
+	// Runs for the first article and for every later change (`e`, Back/Forward), because the page
+	// component is reused: itemId is the only tracked value.
+	$effect(() => {
+		const id = itemId;
+		untrack(() => openItem());
+		return () => untrack(() => leaveItem(id));
+	});
 
 	const BLOCK_SELECTOR = 'p, li, h2, h3, h4, h5, h6, pre, figure, table';
 
@@ -325,8 +384,6 @@
 	});
 
 	onMount(() => {
-		if (!read) void setRead(true);
-
 		const phoneQuery = window.matchMedia('(max-width: 767px)');
 		const updatePhone = () => (isPhone = phoneQuery.matches);
 		updatePhone();
@@ -348,31 +405,15 @@
 			registerShortcut('shift+ ', () => stepParagraph(-1))
 		];
 
-		void tick().then(() => {
-			requestAnimationFrame(() => {
-				requestAnimationFrame(() => {
-					if (scroller) {
-						const max = scroller.scrollHeight - scroller.clientHeight;
-						scroller.scrollTop = item.progress * Math.max(0, max);
-					}
-					progress = item.progress;
-					restored = true;
-					updateActiveHeading();
-				});
-			});
-		});
-
 		return () => {
 			for (const stop of unregister) stop();
 			phoneQuery.removeEventListener('change', updatePhone);
-			clearTimeout(saveTimer);
-			void sendProgress(true);
 		};
 	});
 </script>
 
 <svelte:head>
-	<title>{item.title || 'Reading'} · reader</title>
+	<title>{item.title || 'Reading'} · {APP_NAME}</title>
 </svelte:head>
 
 <div class="flex h-dvh overflow-hidden bg-bg text-text">
@@ -404,7 +445,7 @@
 				<Logo />
 			</button>
 			{#if sidebarOpen}
-				<span class="flex-1 truncate text-base font-semibold tracking-tight">reader</span>
+				<span class="flex-1 truncate text-base font-semibold tracking-tight">{APP_NAME}</span>
 				<Icon name="panel-left" size={16} class="text-muted" />
 			{/if}
 		</div>

@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNull, lt, ne, or } from 'drizzle-orm';
 import { hostname } from '#lib/format.ts';
-import { normalizeUrl } from '#lib/url.ts';
+import { normalizeUrl, tryNormalizeUrl } from '#lib/url.ts';
 import { now } from '../clock.ts';
 import { db } from '../db/index.ts';
 import {
@@ -54,6 +54,19 @@ export type SubscribeOutcome =
 
 export function displayTitle(feedRow: Pick<Feed, 'title' | 'customTitle'>): string {
 	return feedRow.customTitle?.trim() || feedRow.title.trim() || 'Untitled feed';
+}
+
+/** Whether the user already subscribes to this feed URL, compared in normalized form. */
+export function isSubscribedToFeed(userId: string, feedUrl: string): boolean {
+	const url = tryNormalizeUrl(feedUrl);
+	if (!url) return false;
+	return (
+		db
+			.select({ id: feed.id })
+			.from(feed)
+			.where(and(eq(feed.userId, userId), eq(feed.url, url)))
+			.get() !== undefined
+	);
 }
 
 export function listFeeds(userId: string): Feed[] {
@@ -600,7 +613,8 @@ export function unsubscribeFeed(
 					eq(item.state, 'inbox'),
 					eq(item.pinned, false),
 					isNull(item.readAt),
-					isNull(item.savedAt)
+					isNull(item.savedAt),
+					eq(item.progress, 0)
 				)
 			)
 			.all();

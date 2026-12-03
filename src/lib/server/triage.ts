@@ -1,4 +1,4 @@
-import { and, eq, inArray, lte } from 'drizzle-orm';
+import { and, eq, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
 import { item, type UndoRow } from './db/schema.ts';
@@ -22,11 +22,15 @@ function snapshot(row: typeof item.$inferSelect): UndoRow {
 		doneReason: row.doneReason,
 		doneAt: row.doneAt?.getTime() ?? null,
 		enteredInboxAt: row.enteredInboxAt.getTime(),
-		pinned: row.pinned
+		pinned: row.pinned,
+		readAt: row.readAt?.getTime() ?? null
 	};
 }
 
-type Patch = Partial<Omit<typeof item.$inferInsert, 'id' | 'userId'>>;
+/** A column value, or a SQL expression when one patch must keep each row's own value. */
+type Patch = Partial<{
+	[K in keyof Omit<typeof item.$inferInsert, 'id' | 'userId'>]: (typeof item.$inferInsert)[K] | SQL;
+}>;
 
 /** System actions pass `recordUndo: false` so they cannot replace the owner's one undo level. */
 export type TriageOptions = { recordUndo?: boolean };
@@ -65,7 +69,10 @@ function updateAndRecord(
 	};
 }
 
-/** Marks items done. Step 4 passes `auto`; auto-done is a system action with no undo entry. */
+/**
+ * Marks items done. Step 4 passes `auto`; auto-done is a system action with no undo entry and no
+ * read mark. A manual done also counts as reading the item, so it keeps an earlier read time.
+ */
 export function markDone(
 	userId: string,
 	ids: string[],
@@ -80,7 +87,8 @@ export function markDone(
 			state: 'done',
 			doneReason: reason,
 			doneAt: at,
-			snoozeUntil: null
+			snoozeUntil: null,
+			...(reason === 'manual' ? { readAt: sql`coalesce(${item.readAt}, ${at.getTime()})` } : {})
 		},
 		options
 	);

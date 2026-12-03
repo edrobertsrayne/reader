@@ -185,6 +185,8 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 						doneAt: row.doneAt === null ? null : new Date(row.doneAt),
 						enteredInboxAt: new Date(row.enteredInboxAt),
 						pinned: row.pinned,
+						// Snapshots taken before done started marking items read have no readAt key.
+						...('readAt' in row ? { readAt: dateOrNull(row.readAt ?? null) } : {}),
 						updatedAt: at
 					})
 					.where(and(eq(item.id, row.id), eq(item.userId, userId)))

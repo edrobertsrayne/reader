@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { Dialog } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { ICON_BUTTON_CLASS } from '#lib/ui.ts';
 	import SidebarContent from '#lib/components/SidebarContent.svelte';
 	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
@@ -58,7 +59,7 @@
 	const title = $derived(
 		feedPath
 			? (data.feeds?.find((feed) => feed.id === feedPath)?.title ?? 'Feed')
-			: (titles[page.url.pathname] ?? 'reader')
+			: (titles[page.url.pathname] ?? APP_NAME)
 	);
 
 	async function saveSettings(patch: Record<string, unknown>) {
@@ -137,7 +138,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} · reader</title>
+	<title>{title} · {APP_NAME}</title>
 </svelte:head>
 
 <SaveDialog bind:open={saveOpen} />
@@ -162,7 +163,6 @@
 		class:w-12={!sidebarOpen}
 	>
 		<SidebarContent
-			email={data.user.email}
 			feeds={data.feeds}
 			collapsed={!sidebarOpen}
 			onCollapse={toggleSidebar}
@@ -180,7 +180,6 @@
 			>
 				<Dialog.Title class="sr-only">Navigation</Dialog.Title>
 				<SidebarContent
-					email={data.user.email}
 					feeds={data.feeds}
 					onCollapse={() => (drawerOpen = false)}
 					onNavigate={() => (drawerOpen = false)}

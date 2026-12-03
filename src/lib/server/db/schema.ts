@@ -191,6 +191,8 @@ export type UndoTriageRow = {
 	doneAt: number | null;
 	enteredInboxAt: number;
 	pinned: boolean;
+	/** Absent on snapshots recorded before done started marking items read; those leave it alone. */
+	readAt?: number | null;
 };
 
 /** A feed row plus the kept items that must point at it again after an unsubscribe undo. */
