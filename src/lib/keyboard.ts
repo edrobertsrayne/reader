@@ -57,9 +57,16 @@ function onModKeydown(event: KeyboardEvent): boolean {
 	return true;
 }
 
+function isModalOpen(): boolean {
+	return typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]') !== null;
+}
+
 function onKeydown(event: KeyboardEvent) {
 	if (event.isComposing) return;
 	if (onModKeydown(event)) return;
+	// A modal owns the keyboard: its controls handle Enter and the dialog handles Escape, so a
+	// page shortcut (Enter to open, Escape to clear) must not also run underneath it.
+	if (isModalOpen()) return;
 	if (event.ctrlKey || event.metaKey || event.altKey) return;
 	if (isEditable(event.target)) return;
 
