@@ -68,6 +68,8 @@ function isModalOpen(): boolean {
 
 function onKeydown(event: KeyboardEvent) {
 	if (event.isComposing) return;
+	// Menus handle their own arrow keys and Escape; page shortcuts must not also fire for them.
+	if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
 	if (onModKeydown(event)) return;
 	// A modal owns the keyboard: its controls handle Enter and the dialog handles Escape, so a
 	// page shortcut (Enter to open, Escape to clear) must not also run underneath it.
