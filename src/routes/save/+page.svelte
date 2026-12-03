@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import { ALERT_CLASS } from '#lib/ui.ts';
 	import LoginForm from '#lib/components/LoginForm.svelte';
 	import { hostname } from '#lib/format.ts';
@@ -20,7 +21,7 @@
 
 <svelte:head>
 	<title
-		>{status === 'error' ? "Couldn't save" : status === 'existing' ? 'Already saved' : 'Saved'} · reader</title
+		>{status === 'error' ? "Couldn't save" : status === 'existing' ? 'Already saved' : 'Saved'} · {APP_NAME}</title
 	>
 </svelte:head>
 
@@ -28,7 +29,7 @@
 	<div class="w-full max-w-[360px] pb-10">
 		<div class="mb-7 flex items-center gap-2">
 			<Logo />
-			<span class="text-base font-semibold tracking-tight">reader</span>
+			<span class="text-base font-semibold tracking-tight">{APP_NAME}</span>
 		</div>
 
 		{#if !data.signedIn}

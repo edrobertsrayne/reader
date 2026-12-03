@@ -4,6 +4,7 @@
 	import { untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { relativeTime } from '#lib/format.ts';
+	import { APP_NAME } from '#lib/app-name.ts';
 	import {
 		ALERT_CLASS,
 		DIALOG_DESCRIPTION_CLASS,
@@ -100,7 +101,7 @@
 </script>
 
 <svelte:head>
-	<title>Settings · reader</title>
+	<title>Settings · {APP_NAME}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-[560px] px-5 py-8">

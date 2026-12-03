@@ -4,7 +4,6 @@ import SidebarContent from './SidebarContent.svelte';
 
 function renderSidebar(collapsed = false) {
 	return render(SidebarContent, {
-		email: 'owner@example.com',
 		feeds: [],
 		collapsed,
 		onCollapse: () => {},
@@ -14,7 +13,25 @@ function renderSidebar(collapsed = false) {
 	});
 }
 
+const EMAIL = 'owner@example.com';
+
 describe('SidebarContent', () => {
+	it('shows the capitalised app name in the expanded sidebar', async () => {
+		const { container } = await renderSidebar();
+
+		const wordmarks = [...container.querySelectorAll('span')].filter(
+			(span) => span.textContent === 'Reader'
+		);
+		expect(wordmarks).toHaveLength(1);
+		expect(wordmarks[0].className).toContain('font-semibold');
+		expect(wordmarks[0].className).toContain('tracking-tight');
+
+		const lowercase = [...container.querySelectorAll('span')].filter(
+			(span) => span.textContent === 'reader'
+		);
+		expect(lowercase).toHaveLength(0);
+	});
+
 	it('shows no keyboard shortcut hints in the expanded views nav', async () => {
 		const { container } = await renderSidebar();
 
@@ -65,5 +82,31 @@ describe('SidebarContent', () => {
 			'Pinned',
 			'All'
 		]);
+	});
+
+	it('does not show the user email in the expanded sidebar', async () => {
+		const { container } = await renderSidebar();
+
+		expect(container.textContent).not.toContain(EMAIL);
+		expect(container.querySelector(`[title="${EMAIL}"]`)).toBeNull();
+	});
+
+	it('does not show the user email in the collapsed sidebar', async () => {
+		const { container } = await renderSidebar(true);
+
+		expect(container.textContent).not.toContain(EMAIL);
+		expect(container.querySelector(`[title="${EMAIL}"]`)).toBeNull();
+	});
+
+	it('keeps Settings and Sign out in the footer', async () => {
+		for (const collapsed of [false, true]) {
+			const { container } = await renderSidebar(collapsed);
+
+			const settings = container.querySelector('a[href="/settings"]');
+			expect(settings, `Settings link in collapsed=${collapsed}`).not.toBeNull();
+
+			const signOut = container.querySelector('button[aria-label="Sign out"]');
+			expect(signOut, `Sign out button in collapsed=${collapsed}`).not.toBeNull();
+		}
 	});
 });

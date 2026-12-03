@@ -36,6 +36,7 @@ test('healthz is public and / redirects to the login page', async ({ page }) => 
 
 	await page.goto('/');
 	await expect(page).toHaveURL('/login');
+	await expect(page).toHaveTitle('Create account · Reader');
 	await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
 });
 
@@ -49,8 +50,17 @@ test('first sign-up creates the owner and lands on the empty inbox', async ({ pa
 	await page.getByRole('button', { name: 'Create account' }).click();
 
 	await expect(page).toHaveURL('/');
+	await expect(page).toHaveTitle('Inbox · Reader');
 	await expect(page.getByText('Your inbox is empty.')).toBeVisible();
 	await expect(page.getByRole('link', { name: /Inbox/ })).toBeVisible();
+});
+
+test('the bookmarklet page names the app in its title and link', async ({ page }) => {
+	await signIn(page);
+	await page.goto('/bookmarklet');
+
+	await expect(page).toHaveTitle('Bookmarklet · Reader');
+	await expect(page.getByTestId('bookmarklet')).toContainText('Save to Reader');
 });
 
 test('a second sign-up through the auth API is refused', async ({ page }) => {
