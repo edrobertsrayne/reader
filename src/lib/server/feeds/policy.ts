@@ -14,19 +14,20 @@ export function pollBackoffMs(errorCount: number): number {
 
 export type AutoDoneItem = Pick<
 	Item,
-	'feedId' | 'state' | 'pinned' | 'readAt' | 'savedAt' | 'enteredInboxAt'
+	'feedId' | 'state' | 'pinned' | 'readAt' | 'savedAt' | 'progress' | 'enteredInboxAt'
 >;
 export type AutoDoneFeed = Pick<Feed, 'id' | 'autoDoneDays'>;
 
 /**
  * Auto-done is only for feed items the owner never touched: still in the inbox, unpinned, unread,
- * not saved and older than the feed's threshold. Saved articles are never affected.
+ * unstarted (no reading progress), not saved and older than the feed's threshold. Saved articles
+ * are never affected.
  */
 export function shouldAutoDone(item: AutoDoneItem, feed: AutoDoneFeed | null, now: Date): boolean {
 	if (!feed || feed.autoDoneDays === null) return false;
 	if (item.feedId !== feed.id) return false;
 	if (item.state !== 'inbox') return false;
-	if (item.pinned || item.readAt || item.savedAt) return false;
+	if (item.pinned || item.readAt || item.savedAt || item.progress > 0) return false;
 
 	const threshold = now.getTime() - feed.autoDoneDays * DAY_MS;
 	return item.enteredInboxAt.getTime() < threshold;

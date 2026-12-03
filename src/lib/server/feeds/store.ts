@@ -613,7 +613,8 @@ export function unsubscribeFeed(
 					eq(item.state, 'inbox'),
 					eq(item.pinned, false),
 					isNull(item.readAt),
-					isNull(item.savedAt)
+					isNull(item.savedAt),
+					eq(item.progress, 0)
 				)
 			)
 			.all();
