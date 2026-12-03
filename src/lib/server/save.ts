@@ -3,6 +3,7 @@ import { looksLikeFeed } from './feed-detect.ts';
 import { findCanonicalLink, findPageTitle } from './html-meta.ts';
 import { upsertSavedItem } from './items.ts';
 import { enqueueExtraction } from './jobs/extract.ts';
+import { PDF_UNSUPPORTED, isPdfContentType, isPdfUrl } from './pdf-detect.ts';
 import {
 	FetchTimeoutError,
 	FetchUnreachableError,
@@ -46,6 +47,9 @@ export async function saveArticle(userId: string, input: string): Promise<SaveOu
 		throw new SaveError('Enter a valid http or https URL.');
 	}
 
+	// Refuse PDFs from the URL alone so the fetch is never attempted.
+	if (isPdfUrl(normalized)) throw new SaveError(PDF_UNSUPPORTED);
+
 	let canonical: string | null = null;
 	let pageTitle: string | null = null;
 
@@ -55,6 +59,10 @@ export async function saveArticle(userId: string, input: string): Promise<SaveOu
 			headLimit: PROBE_HEAD_BYTES
 		});
 
+		// A PDF origin may answer 403, so the content type decides before the status does.
+		if (isPdfContentType(page.contentType)) {
+			throw new SaveError(PDF_UNSUPPORTED);
+		}
 		if (looksLikeFeed(page.contentType, page.body)) {
 			throw new SaveError("That's a feed, not an article. Press shift+a to add a feed.");
 		}
