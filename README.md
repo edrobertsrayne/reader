@@ -4,7 +4,7 @@ Self-hosted, single-user read-it-later app, inspired by Readwise Reader and Inbo
 
 ## Features
 
-- One inbox. Feed items and saved articles are both items; state is `inbox`, `snoozed` or `done`, with pin and read/unread tracked separately.
+- One inbox. Feed items and saved articles are both items; state is `inbox`, `snoozed` or `done`, with pin and new/seen tracked separately.
 - Save an article by URL (`a`) or add a feed by feed or site URL (`shift+a`, with feed discovery and OPML import). Bookmarklet opens `/save?url=…` on the app's own origin.
 - Opening reader with a link copied offers to add it to the inbox (Chromium-based browsers; others need clipboard permission and are skipped silently).
 - Feeds (RSS, Atom, JSON Feed) are polled every 30 minutes with ETag and Last-Modified, deduped by GUID or link, with error backoff. Feed items untouched for 30 days become done (per-feed setting).
@@ -17,7 +17,11 @@ Self-hosted, single-user read-it-later app, inspired by Readwise Reader and Inbo
 
 ### Shortcuts
 
-`j`/`k` move, `o`/`Enter` open, `u`/`Esc` back, `e` done and next, `z` undo, `b` snooze, `p` pin, `x` select, `shift+u` mark unread, `v` open original, `ctrl+/`/`cmd+/` command palette, `/` search, `a` save article, `shift+a` add feed, `g i|s|d|p|a` go to inbox/saved/done/pinned/all, `[` sidebar, `]` info rail, `t` theme, `?` help.
+`j`/`k` move, `o`/`Enter` open, `u`/`Esc` back, `e` done and next, `z` undo, `b` snooze, `p` pin, `x` select, `shift+u` mark new, `v` open original, `ctrl+/`/`cmd+/` command palette, `/` search, `a` save article, `shift+a` add feed, `g i|s|d|p|a` go to inbox/saved/done/pinned/all, `[` sidebar, `]` info rail, `t` theme, `?` help.
+
+## Copy conventions
+
+Triage copy says Done: the view and state are "Done", the action is "Mark done" (not "Mark as done"), and the inverse is "Move to inbox". The bold-title indicator is "New"/"Seen"; "read"/"unread" never describes an item's state in the UI. The strings live in `src/lib/terminology.ts`, and `src/lib/terminology-usage.test.ts` fails on the banned variants.
 
 ## Stack
 

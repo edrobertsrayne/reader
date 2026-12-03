@@ -18,6 +18,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import { APP_NAME } from '#lib/app-name.ts';
+	import { MARKED_NEW, MARK_NEW, MARK_SEEN, NEW_LABEL, SEEN_LABEL } from '#lib/terminology.ts';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
 	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
@@ -110,7 +111,7 @@
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ action: next ? 'read' : 'unread' })
 			});
-			if (!next) toast('Marked unread');
+			if (!next) toast(MARKED_NEW);
 		} catch {
 			read = !next;
 		}
@@ -728,7 +729,7 @@
 					</a>
 				{/if}
 				<button type="button" class={OUTLINE_BUTTON_CLASS} onclick={() => void setRead(!read)}>
-					{read ? 'Mark unread' : 'Mark read'}
+					{read ? MARK_NEW : MARK_SEEN}
 					<kbd class="ml-auto">⇧u</kbd>
 				</button>
 			</div>
@@ -831,7 +832,7 @@
 							{#if item.wordCount}· {readingTime(item.wordCount)}{/if}
 						</dd>
 						<dt class="text-faint">Status</dt>
-						<dd class="text-text">{read ? 'Read' : 'Unread'}</dd>
+						<dd class="text-text">{read ? SEEN_LABEL : NEW_LABEL}</dd>
 						<dt class="text-faint">Extractor</dt>
 						<dd class="break-all text-text">{item.content?.extractor ?? '—'}</dd>
 						{#if original}
