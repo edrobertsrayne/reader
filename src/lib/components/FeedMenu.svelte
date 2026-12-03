@@ -11,9 +11,9 @@
 		MENU_ITEM_CLASS,
 		OUTLINE_BUTTON_CLASS
 	} from '#lib/ui.ts';
-	import { goto, invalidateAll } from '$app/navigation';
-	import { resolve } from '$app/paths';
+	import { invalidateAll } from '$app/navigation';
 	import { showUndoToast } from '#lib/triage-client.ts';
+	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import Icon from './Icon.svelte';
 
 	type FeedInfo = {
@@ -90,18 +90,10 @@
 	}
 
 	async function unsubscribe() {
-		const result = await post({ action: 'unsubscribe' });
-		if (!result) return;
-
-		const token = typeof result.undoToken === 'string' ? result.undoToken : null;
-		showUndoToast(
-			feed.kind === 'email'
-				? `Unsubscribed from ${feed.customTitle ?? feed.title}. Future email from this sender will be dropped.`
-				: `Unsubscribed from ${feed.customTitle ?? feed.title}`,
-			token
+		await unsubscribeFromFeed(
+			{ id: feed.id, kind: feed.kind, title: feed.customTitle ?? feed.title },
+			{ leave: true }
 		);
-		await goto(resolve('/(app)'));
-		await invalidateAll();
 	}
 
 	function openSite() {
