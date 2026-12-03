@@ -62,11 +62,18 @@ function onModKeydown(event: KeyboardEvent): boolean {
 	return true;
 }
 
+function isModalOpen(): boolean {
+	return typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]') !== null;
+}
+
 function onKeydown(event: KeyboardEvent) {
 	if (event.isComposing) return;
 	// Menus handle their own arrow keys and Escape; page shortcuts must not also fire for them.
 	if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
 	if (onModKeydown(event)) return;
+	// A modal owns the keyboard: its controls handle Enter and the dialog handles Escape, so a
+	// page shortcut (Enter to open, Escape to clear) must not also run underneath it.
+	if (isModalOpen()) return;
 	// A confirmation dialog owns the keyboard while it is open: Bits handles Escape itself, and a
 	// single-key action such as `e` must not fire behind the dialog.
 	if (document.querySelector('[role="alertdialog"][data-state="open"]')) return;
