@@ -22,6 +22,7 @@
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
 	import { nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
+	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import type { Typography } from '#lib/server/db/schema.ts';
 	import type { PageProps } from './$types';
 
@@ -38,6 +39,8 @@
 	// Email items have a `mid:` URI instead of a page, so there is nothing to open.
 	const original = $derived(hasOriginal(item.url));
 	const tryingHarder = $derived(pending && hasContent);
+	// Kept items outlive their feed, so the server sends null once the subscription is gone.
+	const feed = $derived(data.feed ?? null);
 
 	let typography = $state<Typography>(untrack(() => data.settings.typography));
 	let sidebarOpen = $state(false);
@@ -132,6 +135,12 @@
 
 	function openOriginal() {
 		if (original) window.open(item.url, '_blank', 'noopener,noreferrer');
+	}
+
+	async function unsubscribeItem() {
+		if (!feed) return;
+		// The item and its feed are gone from the reader, so the undo toast is the only way back.
+		await unsubscribeFromFeed(feed, { leave: true });
 	}
 
 	async function runTryHarder() {
@@ -732,6 +741,16 @@
 					{read ? MARK_NEW : MARK_SEEN}
 					<kbd class="ml-auto">⇧u</kbd>
 				</button>
+				{#if feed}
+					<button
+						type="button"
+						class={OUTLINE_BUTTON_CLASS}
+						data-testid="unsubscribe"
+						onclick={() => void unsubscribeItem()}
+					>
+						Unsubscribe
+					</button>
+				{/if}
 			</div>
 
 			{#if hasContent && data.tryHarder && original}
