@@ -23,7 +23,6 @@
 		counts?: ViewCounts;
 		collapsed?: boolean;
 		onCollapse: () => void;
-		onNavigate?: () => void;
 		onSave: () => void;
 		onAddFeed: () => void;
 		onPalette: () => void;
@@ -37,7 +36,6 @@
 		counts = { inbox: 0, saved: 0, done: 0, pinned: 0, all: 0 },
 		collapsed = false,
 		onCollapse,
-		onNavigate,
 		onSave,
 		onAddFeed,
 		onPalette,
@@ -95,7 +93,7 @@
 </script>
 
 <div class="flex h-full flex-col">
-	<div class="mb-1.5 flex h-9 shrink-0 items-center gap-1" class:justify-center={collapsed}>
+	<div class={['mb-1.5 flex h-9 shrink-0 items-center gap-1', { 'justify-center': collapsed }]}>
 		{#if !collapsed}
 			<span class="grid size-5 shrink-0 place-items-center"><Logo size={20} /></span>
 			<span class="flex-1 truncate text-base font-semibold tracking-tight">{APP_NAME}</span>
@@ -117,6 +115,15 @@
 			>
 				<Icon name="compose" size={15} />
 			</button>
+			<button
+				type="button"
+				class={ICON_BUTTON_CLASS}
+				aria-label="Collapse sidebar"
+				title="Collapse sidebar ([)"
+				onclick={onCollapse}
+			>
+				<Icon name="panel-left" size={16} />
+			</button>
 		{:else}
 			<button
 				type="button"
@@ -135,7 +142,6 @@
 			{@const current = page.url.pathname === link.path}
 			<a
 				href={link.href}
-				onclick={onNavigate}
 				aria-label={link.label}
 				aria-current={current ? 'page' : undefined}
 				class={[
@@ -182,7 +188,6 @@
 					{@const count = feedCounts[feed.id] ?? 0}
 					<a
 						{href}
-						onclick={onNavigate}
 						aria-current={page.url.pathname === `/feeds/${feed.id}` ? 'page' : undefined}
 						title={feed.errorCount > 0 ? (feed.lastError ?? 'This feed has errors') : undefined}
 						class={[
@@ -199,6 +204,7 @@
 						<span class="min-w-0 flex-1 truncate">{feed.title}</span>
 						{#if feed.errorCount > 0}
 							<span
+								role="img"
 								class="size-1.5 shrink-0 rounded-full bg-danger"
 								data-testid="feed-error"
 								aria-label={`${feed.errorCount} errors`}
@@ -223,7 +229,6 @@
 						{@const count = feedCounts[feed.id] ?? 0}
 						<a
 							{href}
-							onclick={onNavigate}
 							aria-current={page.url.pathname === `/feeds/${feed.id}` ? 'page' : undefined}
 							title={feed.errorCount > 0 ? (feed.lastError ?? 'This feed has errors') : undefined}
 							class={[
@@ -238,6 +243,7 @@
 							<span class="min-w-0 flex-1 truncate">{feed.title}</span>
 							{#if feed.errorCount > 0}
 								<span
+									role="img"
 									class="size-1.5 shrink-0 rounded-full bg-danger"
 									data-testid="feed-error"
 									aria-label={`${feed.errorCount} errors`}
@@ -258,7 +264,6 @@
 		{#if collapsed}
 			<a
 				href={resolve('/(app)/settings')}
-				onclick={onNavigate}
 				aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
 				class={[rowClass, 'justify-center text-muted hover:bg-hover hover:text-text']}
 				title="Settings"
@@ -293,7 +298,6 @@
 			<div class="flex h-7 items-center">
 				<a
 					href={resolve('/(app)/settings')}
-					onclick={onNavigate}
 					aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
 					class={[rowClass, 'min-w-0 flex-1 px-2 text-muted hover:bg-hover hover:text-text']}
 				>

@@ -102,9 +102,7 @@
 		sidebarOpen: () => sidebarOpen,
 		toggleSidebar,
 		openPalette: () => (paletteOpen = true),
-		openSave,
 		openAddFeed,
-		openHelp: () => (helpOpen = true),
 		setBulkActive: (active: boolean) => (bulkActive = active)
 	});
 

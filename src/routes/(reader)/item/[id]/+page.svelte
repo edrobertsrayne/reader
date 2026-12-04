@@ -36,7 +36,7 @@
 	import LinkContextMenu from '#lib/components/LinkContextMenu.svelte';
 	import SplitList from '#lib/components/SplitList.svelte';
 	import SplitRail from '#lib/components/SplitRail.svelte';
-	import { deleteItem, nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
+	import { deleteItem, showUndoToast, triage } from '#lib/triage-client.ts';
 	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import type { Typography } from '#lib/server/db/schema.ts';
 	import type { PageProps } from './$types';
@@ -178,7 +178,8 @@
 			return;
 
 		const id = direction === 1 ? position?.nextId : position?.prevId;
-		if (id) void goto(resolve('/(reader)/item/[id]', { id }));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus the active filter
+		if (id) void goto(`${resolve('/(reader)/item/[id]', { id })}${page.url.search}`);
 	}
 
 	function openOriginal() {
@@ -217,29 +218,43 @@
 		void saveSettings({ infoOpen });
 	}
 
+	/** Closes whichever properties UI is showing: the phone sheet or the split overlay. */
+	function closeInfo() {
+		if (isPhone) {
+			infoSheetOpen = false;
+			return;
+		}
+		infoOpen = false;
+		void saveSettings({ infoOpen });
+	}
+
 	async function markDoneAndNext() {
+		// The neighbour and filter come from the list the reader shows, not a separate inbox query.
+		const search = page.url.search;
+		const nextId = position?.nextId ?? null;
 		const result = await triage('done', [item.id]);
 		if (!result?.undoToken) return;
 
 		showUndoToast('Moved to Done', result.undoToken);
 		infoSheetOpen = false;
 
-		const next = await nextInboxItem(item.id);
-		if (next) void goto(resolve('/(reader)/item/[id]', { id: next.id }));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus the active filter
+		if (nextId) void goto(`${resolve('/(reader)/item/[id]', { id: nextId })}${search}`);
 		else void goto(resolve('/(app)'));
 	}
 
 	async function deleteAndNext(): Promise<boolean> {
-		// The server needs the row to find the following item, so ask before deleting it.
-		const next = await nextInboxItem(item.id);
+		const search = page.url.search;
+		const nextId = position?.nextId ?? null;
 		const result = await deleteItem(item.id);
 		if (result === 'failed') return false;
 
 		showUndoToast('Deleted', null);
 		infoSheetOpen = false;
 
-		if (next && next.id !== item.id) {
-			void goto(resolve('/(reader)/item/[id]', { id: next.id }), { replace: true });
+		if (nextId) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus the active filter
+			void goto(`${resolve('/(reader)/item/[id]', { id: nextId })}${search}`, { replace: true });
 		} else {
 			void goto(resolve('/(app)'), { replace: true });
 		}
@@ -640,6 +655,17 @@
 
 					<button
 						type="button"
+						class={ICON_BUTTON_CLASS}
+						aria-label="Toggle info panel"
+						aria-pressed={infoOpen}
+						title="Info panel (])"
+						onclick={toggleInfo}
+					>
+						<Icon name="info" size={16} />
+					</button>
+
+					<button
+						type="button"
 						class={[
 							'grid size-8 shrink-0 place-items-center rounded-md hover:bg-hover focus:outline-none focus-visible:bg-hover',
 							item.pinned ? 'text-accent' : 'text-muted hover:text-text'
@@ -871,7 +897,6 @@
 							'flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-sm font-medium',
 							item.pinned ? 'text-accent' : 'text-body'
 						]}
-						aria-label={item.pinned ? 'Unpin' : 'Pin'}
 						aria-pressed={item.pinned}
 						title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
 						data-testid="reader-pin"
@@ -952,7 +977,7 @@
 			{/if}
 		</main>
 
-		{#if !isPhone}
+		{#if !isPhone && !isSplit}
 			<aside
 				class={[
 					'mt-[52px] flex shrink-0 flex-col overflow-hidden border-l border-border bg-bg transition-[width] duration-200 max-md:hidden split:hidden',
@@ -967,12 +992,12 @@
 			</aside>
 		{/if}
 
-		{#if isPhone && infoSheetOpen}
+		{#if (isPhone && infoSheetOpen) || (isSplit && infoOpen)}
 			<button
 				type="button"
 				class="fixed inset-0 z-40 bg-overlay"
 				aria-label="Dismiss item details"
-				onclick={() => (infoSheetOpen = false)}
+				onclick={closeInfo}
 			></button>
 			<aside
 				class="fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-xl border border-border bg-bg"
@@ -1002,7 +1027,7 @@
 					type="button"
 					class={ICON_BUTTON_CLASS}
 					aria-label="Close info panel"
-					onclick={() => (infoSheetOpen = false)}
+					onclick={closeInfo}
 				>
 					<Icon name="close" size={16} />
 				</button>

@@ -28,7 +28,7 @@
 	];
 
 	onMount(() => {
-		const wide = window.matchMedia('(min-width: 768px)');
+		const wide = window.matchMedia('(min-width: 1024px)');
 		const leave = () => {
 			if (wide.matches) void goto(resolve('/(app)'), { replace: true });
 		};

@@ -143,3 +143,55 @@ describe('InboxRow delete action', () => {
 		expect(ondone).toHaveBeenCalledTimes(0);
 	});
 });
+
+describe('InboxRow swipe action', () => {
+	function rowProps(item: Item) {
+		return {
+			item,
+			selected: false,
+			bulkMode: false,
+			bulkSelected: false,
+			onselect: noop,
+			onopen: noop,
+			ondone: vi.fn(),
+			onpin: noop,
+			oninbox: vi.fn(),
+			onsnooze: noop
+		};
+	}
+
+	function swipeButton(container: HTMLElement): HTMLButtonElement {
+		const button = container.querySelector('li > button[tabindex="-1"]');
+		if (!(button instanceof HTMLButtonElement)) {
+			throw new Error('InboxRow did not render its revealed swipe button');
+		}
+		return button;
+	}
+
+	it('offers and performs Move to inbox on a done row', async () => {
+		const props = rowProps(makeItem({ state: 'done' }));
+		const { container } = await render(InboxRow, props);
+
+		const button = swipeButton(container);
+		expect(button.getAttribute('aria-label')).toBe('Move to inbox');
+		expect(button.textContent).toContain('Move to inbox');
+
+		button.click();
+
+		expect(props.oninbox).toHaveBeenCalledTimes(1);
+		expect(props.ondone).toHaveBeenCalledTimes(0);
+	});
+
+	it('marks an inbox row done from the revealed button', async () => {
+		const props = rowProps(makeItem());
+		const { container } = await render(InboxRow, props);
+
+		const button = swipeButton(container);
+		expect(button.getAttribute('aria-label')).toBe('Done');
+
+		button.click();
+
+		expect(props.ondone).toHaveBeenCalledTimes(1);
+		expect(props.oninbox).toHaveBeenCalledTimes(0);
+	});
+});

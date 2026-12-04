@@ -279,35 +279,6 @@ export function deleteItemForUser(userId: string, itemId: string): boolean {
 	});
 }
 
-/** The inbox row after `afterId` in list order, used when the reader finishes an article. */
-export function nextInboxItem(userId: string, afterId: string): Item | null {
-	const current = db
-		.select()
-		.from(item)
-		.where(and(eq(item.id, afterId), eq(item.userId, userId)))
-		.get();
-
-	const filters = [eq(item.userId, userId), eq(item.state, 'inbox')];
-	if (current) {
-		filters.push(
-			or(
-				lt(item.enteredInboxAt, current.enteredInboxAt),
-				and(eq(item.enteredInboxAt, current.enteredInboxAt), lt(item.id, current.id))
-			)!
-		);
-	}
-
-	return (
-		db
-			.select()
-			.from(item)
-			.where(and(...filters))
-			.orderBy(desc(item.enteredInboxAt), desc(item.id))
-			.limit(1)
-			.get() ?? null
-	);
-}
-
 export type ReaderItem = Item & { content: ItemContent | null };
 
 export function getReaderItem(userId: string, id: string): ReaderItem | null {

@@ -17,6 +17,10 @@ type Seed = {
 	userId?: string;
 	enteredInboxAt: number;
 	state?: 'inbox' | 'snoozed' | 'done';
+	pinned?: boolean;
+	readAt?: number;
+	feedId?: string;
+	savedAt?: number;
 };
 
 function createItem(seed: Seed): void {
@@ -30,6 +34,10 @@ function createItem(seed: Seed): void {
 			title: seed.id,
 			enteredInboxAt: new Date(seed.enteredInboxAt),
 			state: seed.state ?? 'inbox',
+			pinned: seed.pinned ?? false,
+			readAt: seed.readAt ? new Date(seed.readAt) : null,
+			feedId: seed.feedId ?? null,
+			savedAt: seed.savedAt ? new Date(seed.savedAt) : null,
 			extractStatus: 'ok',
 			createdAt: at,
 			updatedAt: at
@@ -68,6 +76,54 @@ describe('readerPosition', () => {
 			prevId: 'c',
 			nextId: 'a'
 		});
+	});
+
+	it('puts pinned items above newer unpinned ones', () => {
+		createItem({ id: 'pinned', enteredInboxAt: AT, pinned: true });
+		createItem({ id: 'newest', enteredInboxAt: AT + 2 * MINUTE });
+		createItem({ id: 'middle', enteredInboxAt: AT + MINUTE });
+
+		expect(readerPosition('user-1', 'pinned')).toEqual({
+			index: 1,
+			total: 3,
+			prevId: null,
+			nextId: 'newest'
+		});
+		expect(readerPosition('user-1', 'newest')).toEqual({
+			index: 2,
+			total: 3,
+			prevId: 'pinned',
+			nextId: 'middle'
+		});
+	});
+
+	it('ranks only the rows the active filter keeps', () => {
+		createItem({ id: 'read', enteredInboxAt: AT + 3 * MINUTE, readAt: AT });
+		createItem({ id: 'unread', enteredInboxAt: AT + 2 * MINUTE });
+		createItem({ id: 'from-feed', enteredInboxAt: AT + MINUTE, feedId: 'feed-1' });
+		createItem({ id: 'saved', enteredInboxAt: AT, savedAt: AT });
+		createItem({ id: 'pinned-feed', enteredInboxAt: AT, feedId: 'feed-2', pinned: true });
+
+		expect(readerPosition('user-1', 'read', 'new')).toBeNull();
+		expect(readerPosition('user-1', 'unread', 'new')).toEqual({
+			index: 2,
+			total: 4,
+			prevId: 'pinned-feed',
+			nextId: 'from-feed'
+		});
+		expect(readerPosition('user-1', 'from-feed', 'feeds')).toEqual({
+			index: 2,
+			total: 2,
+			prevId: 'pinned-feed',
+			nextId: null
+		});
+		expect(readerPosition('user-1', 'saved', 'saved')).toEqual({
+			index: 1,
+			total: 1,
+			prevId: null,
+			nextId: null
+		});
+		expect(readerPosition('user-1', 'saved', 'all')).toMatchObject({ index: 5, total: 5 });
 	});
 
 	it('has no neighbour at either end', () => {

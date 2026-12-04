@@ -197,10 +197,8 @@ test('reading progress is saved and restored', async ({ page }) => {
 
 	const bar = rowFor(page, 'The Quiet Web').getByTestId('row-progress');
 	await expect
-		.poll(async () =>
-			Number.parseFloat((await bar.getAttribute('style'))?.match(/width:\s*([\d.]+)%/)?.[1] ?? '0')
-		)
-		.toBeGreaterThan(10);
+		.poll(async () => Number.parseFloat((await bar.getAttribute('data-progress')) ?? '0'))
+		.toBeGreaterThan(0.1);
 
 	await openTitle(page, 'The Quiet Web');
 	await expect
@@ -257,9 +255,6 @@ async function advanceSetup(page: Page, nextProgress: number) {
 
 	expect((await setProgress(page, prevId, 0)).ok()).toBe(true);
 	expect((await setProgress(page, nextId, nextProgress)).ok()).toBe(true);
-
-	const after = await page.request.get(`/api/items/next?after=${prevId}`);
-	expect(((await after.json()) as { item: { id: string } | null }).item?.id).toBe(nextId);
 
 	await page.goto(`/item/${prevId}`);
 	await waitForHydration(page);

@@ -6,6 +6,7 @@
 	import Logo from './Logo.svelte';
 	import SaveDialog from './SaveDialog.svelte';
 	import { APP_NAME } from '#lib/app-name.ts';
+	import { getShell, hasShell } from '#lib/shell.ts';
 
 	type FeedLink = { id: string; title: string; faviconUrl: string | null };
 
@@ -18,6 +19,7 @@
 	let { feeds = [], onSave }: Props = $props();
 
 	let saveOpen = $state(false);
+	const shell = hasShell() ? getShell() : null;
 
 	const links = [
 		{ href: resolve('/(app)'), path: '/', label: 'Inbox', icon: 'inbox' },
@@ -39,7 +41,8 @@
 			label: 'Done',
 			icon: 'check'
 		},
-		{ href: resolve('/(app)/search'), path: '/search', label: 'Search', icon: 'search' }
+		{ href: resolve('/(app)/search'), path: '/search', label: 'Search', icon: 'search' },
+		{ href: resolve('/(app)/library'), path: '/library', label: 'Library', icon: 'library' }
 	];
 	const railItemClass = 'grid size-11 place-items-center rounded-lg';
 </script>
@@ -86,6 +89,33 @@
 	{/if}
 
 	<span class="flex-1"></span>
+
+	{#if shell}
+		<button
+			type="button"
+			class={[railItemClass, 'text-muted hover:bg-hover hover:text-text']}
+			aria-label="Command palette"
+			title="Search (Ctrl+/)"
+			onclick={() => shell.openPalette()}
+		>
+			<Icon name="search" size={20} />
+		</button>
+	{/if}
+
+	<a
+		href={resolve('/(app)/settings')}
+		aria-label="Settings"
+		aria-current={page.url.pathname === '/settings' ? 'page' : undefined}
+		title="Settings"
+		class={[
+			railItemClass,
+			page.url.pathname === '/settings'
+				? 'bg-hover text-text'
+				: 'text-muted hover:bg-hover hover:text-text'
+		]}
+	>
+		<Icon name="settings" size={20} />
+	</a>
 
 	<button
 		type="button"

@@ -38,7 +38,11 @@
 
 	const extra = $derived(loaded?.source === inbox ? loaded.rows : []);
 	const cursor = $derived(loaded?.source === inbox ? loaded.cursor : inbox.nextCursor);
-	const rows = $derived([...inbox.items, ...extra]);
+	// Same order as the inbox list and the reader's prev/next: pinned first, then as loaded.
+	const rows = $derived.by(() => {
+		const all = [...inbox.items, ...extra];
+		return [...all.filter((row) => row.pinned), ...all.filter((row) => !row.pinned)];
+	});
 
 	const RING = 15.71;
 
@@ -59,19 +63,21 @@
 	}
 
 	async function loadMore() {
+		const source = inbox;
 		const next = cursor;
 		if (loading || !next) return;
 		loading = true;
 
 		try {
-			const query = `view=inbox&filter=${inbox.filter}&cursor=${encodeURIComponent(next)}`;
+			const query = `view=inbox&filter=${source.filter}&cursor=${encodeURIComponent(next)}`;
 			const response = await fetch(`/api/items?${query}`);
-			if (!response.ok) return;
+			// A triage action or filter change replaced the list while this page was loading.
+			if (!response.ok || inbox !== source) return;
 
 			const more = (await response.json()) as { items: Item[]; nextCursor: string | null };
 			const seen = new Set(rows.map((row) => row.id));
 			loaded = {
-				source: inbox,
+				source,
 				rows: [...extra, ...more.items.filter((row) => !seen.has(row.id))],
 				cursor: more.nextCursor
 			};

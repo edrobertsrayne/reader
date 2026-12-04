@@ -105,17 +105,28 @@
 	function pointerDown(event: PointerEvent) {
 		if (bulkMode || event.pointerType === 'mouse') return;
 		if (event.button !== 0) return;
+		// The revealed Done button only exists below md, so don't start a gesture whose action is hidden.
+		if (window.matchMedia('(min-width: 768px)').matches) return;
 
-		try {
-			(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-		} catch {
-			// Synthetic pointers have no active capture; the gesture still works without it.
-		}
 		startX = event.clientX;
 		startY = event.clientY;
 		startOffset = swiped ? -104 : 0;
 		dragging = true;
 		horizontal = false;
+	}
+
+	function capturePointer(event: PointerEvent) {
+		try {
+			(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		} catch {
+			// Synthetic pointers have no active capture; the gesture still works without it.
+		}
+	}
+
+	function releasePointer(event: PointerEvent) {
+		const target = event.currentTarget as HTMLElement | null;
+		if (!target?.hasPointerCapture(event.pointerId)) return;
+		target.releasePointerCapture(event.pointerId);
 	}
 
 	function pointerMove(event: PointerEvent) {
@@ -134,12 +145,16 @@
 			}
 			horizontal = true;
 			suppressClick = true;
+			// Capture only now: once captured, Chrome dispatches the following click to the row,
+			// which would swallow every tap if capture were taken on pointerdown.
+			capturePointer(event);
 		}
 
 		dragX = Math.min(0, Math.max(-120, startOffset + dx));
 	}
 
-	function pointerUp() {
+	function pointerUp(event: PointerEvent) {
+		releasePointer(event);
 		if (!dragging) return;
 		dragging = false;
 		if (!horizontal) {
@@ -156,7 +171,8 @@
 
 	function completeSwipe() {
 		swiped = false;
-		ondone();
+		if (item.state === 'done') oninbox();
+		else ondone();
 	}
 </script>
 
@@ -187,9 +203,12 @@
 		onpointerdown={pointerDown}
 		onpointermove={pointerMove}
 		onpointerup={pointerUp}
-		onpointercancel={() => {
+		onpointercancel={(event) => {
+			releasePointer(event);
 			dragging = false;
 			horizontal = false;
+			// A cancelled pointer produces no click, so don't swallow the next tap.
+			suppressClick = false;
 			dragX = 0;
 		}}
 	>
@@ -266,7 +285,7 @@
 							stroke-dasharray={`${(progress * 15.71).toFixed(2)} 15.71`}
 							transform="rotate(-90 7 7)"
 							data-testid="row-progress"
-							style:width={`${progress * 100}%`}
+							data-progress={progress}
 						/>
 					{/if}
 				{/if}
@@ -508,12 +527,14 @@
 		<button
 			type="button"
 			class="absolute inset-y-0 right-0 z-0 flex w-[104px] flex-col items-center justify-center gap-1 bg-success text-bg md:hidden"
-			aria-label="Done"
+			aria-label={item.state === 'done' ? 'Move to inbox' : 'Done'}
 			tabindex="-1"
 			onclick={completeSwipe}
 		>
-			<Icon name="check" size={22} />
-			<span class="text-sm font-semibold">Done</span>
+			<Icon name={item.state === 'done' ? 'inbox' : 'check'} size={22} />
+			<span class="px-1 text-center text-sm font-semibold">
+				{item.state === 'done' ? 'Move to inbox' : 'Done'}
+			</span>
 		</button>
 	{/if}
 </li>

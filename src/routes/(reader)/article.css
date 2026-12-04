@@ -258,8 +258,14 @@
 }
 
 @media (max-width: 767px) {
+	/*
+	 * Phones size the body to the measure: the column holds about 66 characters (the LaTeX
+	 * benchmark) at col-width / 29.7 px for Source Serif 4. The saved Aa size is a ceiling, and
+	 * 14px, the smallest size the Aa control offers, is the floor.
+	 */
 	.reader-prose {
-		padding: 28px 22px 24px;
+		padding: 28px 18px 24px;
+		font-size: min(var(--read-size), max(14px, calc((100vw - 36px) / 29.7)));
 	}
 
 	.reader-marker {

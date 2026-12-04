@@ -43,16 +43,15 @@ const FEEDS: FeedLink[] = [
 function renderSidebar(
 	collapsed = false,
 	feeds: FeedLink[] = [],
-	onNavigate = vi.fn(),
-	feedCounts: Record<string, number> = {}
+	feedCounts: Record<string, number> = {},
+	onCollapse: () => void = () => {}
 ) {
 	return render(SidebarContent, {
 		feeds,
 		feedCounts,
 		counts: { inbox: 24, saved: 9, done: 2, pinned: 5, all: 40 },
 		collapsed,
-		onCollapse: () => {},
-		onNavigate,
+		onCollapse,
 		onSave: () => {},
 		onAddFeed: () => {},
 		onPalette: () => {},
@@ -78,6 +77,20 @@ describe('SidebarContent', () => {
 			(span) => span.textContent === 'reader'
 		);
 		expect(lowercase).toHaveLength(0);
+	});
+
+	it('collapses the expanded sidebar from its header', async () => {
+		const onCollapse = vi.fn();
+		const { container } = await renderSidebar(false, [], {}, onCollapse);
+
+		const button = container.querySelector<HTMLButtonElement>(
+			'button[aria-label="Collapse sidebar"]'
+		);
+		expect(button).not.toBeNull();
+		expect(button!.title).toBe('Collapse sidebar ([)');
+
+		button!.click();
+		expect(onCollapse).toHaveBeenCalledOnce();
 	});
 
 	it('shows the view counts, and no count for Done and All', async () => {
@@ -176,7 +189,6 @@ describe('SidebarContent', () => {
 		const { container } = await renderSidebar(
 			false,
 			[{ ...FEEDS[0], errorCount: 2, lastError: 'HTTP 500' }, FEEDS[1]],
-			vi.fn(),
 			{ 'feed-1': 6, 'feed-2': 1 }
 		);
 
@@ -190,10 +202,11 @@ describe('SidebarContent', () => {
 		const feedLink = feedSection.querySelector('a[href="/feeds/feed-1"]')!;
 		expect(feedLink.textContent).toContain('Example');
 		expect(feedLink.textContent).toContain('6');
-		expect(feedLink.querySelector('[data-testid="feed-error"]')).not.toBeNull();
-		expect(feedLink.querySelector('[data-testid="feed-error"]')?.getAttribute('title')).toBe(
-			'HTTP 500'
-		);
+		const dot = feedLink.querySelector('[data-testid="feed-error"]');
+		expect(dot).not.toBeNull();
+		expect(dot?.getAttribute('role')).toBe('img');
+		expect(dot?.getAttribute('aria-label')).toBe('2 errors');
+		expect(dot?.getAttribute('title')).toBe('HTTP 500');
 		expect(feedLink.querySelector('svg.lucide-mail')).toBeNull();
 
 		const letterLink = letterSection.querySelector('a[href="/feeds/feed-2"]')!;

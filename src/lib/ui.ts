@@ -54,10 +54,10 @@ export const SEGMENT_CLASS =
 
 /** Command palette: search field, group heading and result row. */
 export const COMMAND_INPUT_CLASS =
-	'h-8 w-full bg-transparent text-base text-text placeholder:text-faint focus:ring-0 focus:outline-none';
+	'h-full w-full border-0 bg-transparent text-md text-text placeholder:text-faint focus:border-0 focus:ring-0 focus:outline-none';
 export const COMMAND_GROUP_CLASS = 'section-label px-2 pt-2 pb-1';
 export const COMMAND_ITEM_CLASS =
-	'flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-base text-text outline-none select-none data-selected:bg-hover';
+	'group flex h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-base text-text outline-none select-none data-selected:bg-hover';
 
 /** Filter chip (All, New, Feeds, Saved). Combine with CHIP_ON_CLASS or CHIP_OFF_CLASS. */
 export const CHIP_CLASS =

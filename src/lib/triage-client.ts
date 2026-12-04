@@ -118,18 +118,6 @@ export async function fetchSnoozeOptions(): Promise<SnoozeOptionsResponse | null
 	}
 }
 
-/** The next inbox item after `afterId`, used to keep reading after marking one done. */
-export async function nextInboxItem(afterId: string): Promise<{ id: string } | null> {
-	try {
-		const response = await fetch(`/api/items/next?after=${encodeURIComponent(afterId)}`);
-		if (!response.ok) return null;
-		const body = (await response.json()) as { item: { id: string } | null };
-		return body.item;
-	} catch {
-		return null;
-	}
-}
-
 /**
  * Permanently deletes one item. `missing` means the item was already gone, so callers treat it the
  * same as `deleted`; only `failed` keeps the item on screen.

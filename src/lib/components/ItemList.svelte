@@ -73,15 +73,28 @@
 		{ filter: 'feeds', label: 'Feeds' },
 		{ filter: 'saved', label: 'Saved' }
 	];
+	const FILTER_EMPTY_COPY: Record<Exclude<ListFilter, 'all'>, { title: string; body: string }> = {
+		new: { title: 'No new items.', body: 'Everything in this view has been seen.' },
+		feeds: { title: 'No feed items.', body: 'Items from your feeds will appear here.' },
+		saved: { title: 'No saved items.', body: 'Articles you save will appear here.' }
+	};
 
 	const shell = hasShell() ? getShell() : null;
 	const meta = $derived(VIEW_META[view]);
 	const sidebarOpen = $derived(shell?.sidebarOpen() ?? true);
 
+	function emptyCopyFor(value: ListFilter): { title: string; body: string } {
+		return value === 'all' ? { title: emptyTitle, body: emptyBody } : FILTER_EMPTY_COPY[value];
+	}
+
+	// The filter chips stay visible in the empty state, so its copy must match the active filter.
+	const emptyState = $derived(emptyCopyFor(filter));
+
 	let rows = $state<Item[]>(untrack(() => [...items]));
 	let cursor = $state<string | null>(untrack(() => nextCursor));
 	let loading = $state(false);
 	let sentinel: HTMLElement | null = $state(null);
+	let scrollRoot: HTMLElement | null = $state(null);
 	let selectedId = $state<string | null>(
 		untrack(() => page.url.searchParams.get('sel') ?? items[0]?.id ?? null)
 	);
@@ -111,18 +124,20 @@
 		const found = displayedRows.findIndex((row) => row.id === selectedId);
 		return found === -1 ? (displayedRows.length > 0 ? 0 : -1) : found;
 	});
+	// One effective selection: the highlight, shortcuts and the palette all resolve to this row, so
+	// they cannot disagree when `selectedId` is null or hidden in a collapsed group.
+	const selectedRow = $derived(displayedRows[selectedIndex] ?? null);
 
 	// The command palette's Item group acts on the highlighted row.
 	$effect(() => {
-		const row = displayedRows[selectedIndex];
 		setCurrentItem(
-			row
+			selectedRow
 				? {
-						id: row.id,
-						title: row.title || hostname(row.url),
-						sourceName: row.sourceName ?? row.siteName ?? null,
-						url: row.url,
-						pinned: row.pinned
+						id: selectedRow.id,
+						title: selectedRow.title || hostname(selectedRow.url),
+						sourceName: selectedRow.sourceName ?? selectedRow.siteName ?? null,
+						url: selectedRow.url,
+						pinned: selectedRow.pinned
 					}
 				: null
 		);
@@ -225,23 +240,26 @@
 	function openItem(id: string) {
 		selectedId = id;
 		updateSelectionUrl(id);
-		void goto(resolve('/(reader)/item/[id]', { id }));
+		// Carry the active filter into the reader so its split list and neighbours stay in it.
+		const search = filter === 'all' ? '' : `?filter=${filter}`;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() plus the filter query
+		void goto(`${resolve('/(reader)/item/[id]', { id })}${search}`);
 	}
 
 	function openSelected() {
-		const row = displayedRows[selectedIndex];
-		if (row) openItem(row.id);
+		if (selectedRow) openItem(selectedRow.id);
 	}
 
 	function toggleGroup(key: string) {
 		const group = groups.find((entry) => entry.key === key);
+		const selected = selectedRow;
 		if (collapsed.has(key)) {
 			collapsed.delete(key);
 			return;
 		}
 
 		collapsed.add(key);
-		if (group?.items.some((row) => row.id === selectedId)) {
+		if (group?.items.some((row) => row.id === selected?.id)) {
 			const next = groups
 				.filter((entry) => !collapsed.has(entry.key))
 				.flatMap((entry) => entry.items)[0];
@@ -286,8 +304,9 @@
 
 		const targets = new Set(ids);
 		const at = new Date();
+		const selected = selectedRow;
 		const before = visibleRows(rows);
-		const indexBefore = before.findIndex((row) => row.id === selectedId);
+		const indexBefore = before.findIndex((row) => row.id === selected?.id);
 
 		rows = rows
 			.map((row) => {
@@ -324,7 +343,7 @@
 			})
 			.filter((row) => matchesView(row, view));
 
-		if (selectedId && !rows.some((row) => row.id === selectedId)) {
+		if (!selected || !rows.some((row) => row.id === selected.id)) {
 			const after = visibleRows(rows);
 			const next = after[Math.min(Math.max(indexBefore, 0), after.length - 1)];
 			selectedId = next?.id ?? null;
@@ -338,22 +357,29 @@
 	}
 
 	function triageSelection(action: TriageAction) {
-		const ids = bulkActive ? bulkIds : selectedId ? [selectedId] : [];
+		const ids = bulkActive ? bulkIds : selectedRow ? [selectedRow.id] : [];
 		void applyTriage(action, ids);
 	}
 
 	async function markNew() {
 		if (bulkIds.length === 0) return;
 
-		await Promise.all(
+		const results = await Promise.all(
 			bulkIds.map((id) =>
 				fetch(`/api/items/${encodeURIComponent(id)}`, {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({ action: 'unread' })
-				}).catch(() => null)
+				})
+					.then((response) => response.ok)
+					.catch(() => false)
 			)
 		);
+		if (!results.every(Boolean)) {
+			toast.error('Could not mark items new.');
+			return;
+		}
+
 		toast(MARKED_NEW);
 		clearBulk();
 		await invalidateAll();
@@ -380,12 +406,13 @@
 		const result = await deleteItem(target.id);
 		if (result === 'failed') return false;
 
+		const selected = selectedRow;
 		const before = visibleRows(rows);
-		const indexBefore = before.findIndex((row) => row.id === selectedId);
+		const indexBefore = before.findIndex((row) => row.id === selected?.id);
 		rows = rows.filter((row) => row.id !== target.id);
 		bulk.delete(target.id);
 
-		if (selectedId && !rows.some((row) => row.id === selectedId)) {
+		if (!selected || !rows.some((row) => row.id === selected.id)) {
 			const after = visibleRows(rows);
 			const next = after[Math.min(Math.max(indexBefore, 0), after.length - 1)];
 			selectedId = next?.id ?? null;
@@ -403,22 +430,22 @@
 			document.getElementById('bulk-snooze-trigger')?.click();
 			return;
 		}
-		if (!selectedId) return;
+		const id = selectedRow?.id;
+		if (!id) return;
 
 		// The row actions are hidden until the row is hovered or focused. Reveal them first so the
 		// menu measures a visible anchor instead of opening off screen.
-		const row = document.querySelector<HTMLElement>(`[data-item-id="${selectedId}"]`);
+		const row = document.querySelector<HTMLElement>(`[data-item-id="${id}"]`);
 		row?.querySelector('button')?.focus();
-		const trigger = document.getElementById(`snooze-${selectedId}`);
+		const trigger = document.getElementById(`snooze-${id}`);
 		trigger?.focus();
 		trigger?.click();
 	}
 
 	function toggleBulkCurrent() {
-		const row = displayedRows[selectedIndex];
-		if (!row) return;
+		if (!selectedRow) return;
 		if (!bulkActive) bulkActive = true;
-		toggleBulk(row.id);
+		toggleBulk(selectedRow.id);
 	}
 
 	function itemQuery(): string {
@@ -442,6 +469,23 @@
 			loading = false;
 		}
 	}
+
+	// Re-observe whenever the sentinel is recreated (filter change, empty state) or the scroll
+	// container changes; the node from a previous effect run is detached, so watching it does
+	// nothing.
+	$effect(() => {
+		const target = sentinel;
+		if (!target) return;
+
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+			},
+			{ root: scrollRoot, rootMargin: '600px 0px' }
+		);
+		observer.observe(target);
+		return () => observer.disconnect();
+	});
 
 	/** Pulls the newest page and inserts unseen rows above without touching the selection. */
 	async function refresh() {
@@ -483,14 +527,6 @@
 			registerShortcut('Escape', clearBulk)
 		];
 
-		const observer = new IntersectionObserver(
-			(entries) => {
-				if (entries.some((entry) => entry.isIntersecting)) void loadMore();
-			},
-			{ rootMargin: '600px 0px' }
-		);
-		if (sentinel) observer.observe(sentinel);
-
 		// A history return can mount this component before SvelteKit refreshes `page.url`; read the
 		// real URL once the DOM exists so the selected row is restored.
 		const fromUrl = new URL(window.location.href).searchParams.get('sel');
@@ -515,7 +551,6 @@
 
 		return () => {
 			for (const stop of unregister) stop();
-			observer.disconnect();
 			clearInterval(refreshTimer);
 			clearInterval(clockTimer);
 			window.removeEventListener('focus', onFocus);
@@ -635,41 +670,45 @@
 		</header>
 	{/if}
 
-	<div class="min-h-0 flex-1 overflow-y-auto pb-24" data-testid="item-scroll">
+	<div
+		bind:this={scrollRoot}
+		class="min-h-0 flex-1 overflow-y-auto pb-24"
+		data-testid="item-scroll"
+	>
 		{#if rows.length === 0}
 			<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[18vh] text-center">
-				<p class="text-base font-medium text-text">{emptyTitle}</p>
-				{#if emptyBody}
-					<p class="mt-1 max-w-[300px] text-base leading-relaxed text-muted">{emptyBody}</p>
+				<p class="text-base font-medium text-text">{emptyState.title}</p>
+				{#if emptyState.body}
+					<p class="mt-1 max-w-[300px] text-base leading-relaxed text-muted">{emptyState.body}</p>
 				{/if}
 			</div>
 		{:else}
 			{#each groups as group (group.key)}
 				{@const isCollapsed = collapsed.has(group.key)}
 				<section aria-labelledby={`group-${group.key}`}>
-					<button
-						type="button"
-						class="flex h-9 w-full items-center gap-2 border-b border-soft bg-group px-4 text-left focus:outline-none md:px-5 lg:h-[34px]"
-						aria-expanded={!isCollapsed}
-						onclick={() => toggleGroup(group.key)}
-					>
-						<Icon
-							name={isCollapsed ? 'chevron-down' : 'chevron-up'}
-							size={10}
-							class="shrink-0 text-muted"
-						/>
-						<h2 id={`group-${group.key}`} class="text-base font-medium text-text">
-							{group.label}
-						</h2>
-						<span class="text-base text-muted">{group.count}</span>
-					</button>
+					<h2 id={`group-${group.key}`}>
+						<button
+							type="button"
+							class="flex h-9 w-full items-center gap-2 border-b border-soft bg-group px-4 text-left focus:outline-none md:px-5 lg:h-[34px]"
+							aria-expanded={!isCollapsed}
+							onclick={() => toggleGroup(group.key)}
+						>
+							<Icon
+								name={isCollapsed ? 'chevron-down' : 'chevron-up'}
+								size={10}
+								class="shrink-0 text-muted"
+							/>
+							<span class="text-base font-medium text-text">{group.label}</span>
+							<span class="text-base text-muted">{group.count}</span>
+						</button>
+					</h2>
 
 					{#if !isCollapsed}
 						<ul aria-label={`${group.label} items`}>
 							{#each group.items as row (row.id)}
 								<InboxRow
 									item={row}
-									selected={row.id === selectedId}
+									selected={row.id === selectedRow?.id}
 									bulkMode={bulkActive}
 									bulkSelected={bulk.has(row.id)}
 									onselect={() => (bulkActive ? toggleBulk(row.id) : selectById(row.id))}

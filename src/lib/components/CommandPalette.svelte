@@ -3,7 +3,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { Command, Dialog } from 'bits-ui';
+	import { Command, Dialog, computeCommandScore } from 'bits-ui';
 	import { toast } from 'svelte-sonner';
 	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
@@ -13,7 +13,12 @@
 	import { saveUrl } from '#lib/save-client.ts';
 	import { showUndoToast, triage, triageMessage } from '#lib/triage-client.ts';
 	import { tryNormalizeUrl } from '#lib/url.ts';
-	import { COMMAND_GROUP_CLASS, DIALOG_CLASS } from '#lib/ui.ts';
+	import {
+		COMMAND_GROUP_CLASS,
+		COMMAND_INPUT_CLASS,
+		COMMAND_ITEM_CLASS,
+		DIALOG_CLASS
+	} from '#lib/ui.ts';
 
 	type FeedLink = { id: string; title: string; faviconUrl: string | null };
 
@@ -49,8 +54,15 @@
 		run: () => void | Promise<void>;
 	};
 
-	const ROW_CLASS =
-		'group flex h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-base text-text outline-none select-none data-selected:bg-hover';
+	/**
+	 * The typed-URL row must ignore the fuzzy filter: its value holds the normalised URL, which
+	 * drops the raw query's fragment and tracking params, so the raw text would score 0 and hide
+	 * the row. The sentinel keyword marks that row for the filter below.
+	 */
+	const URL_ROW_KEYWORD = 'save-typed-url';
+	function filterCommands(value: string, search: string, keywords?: string[]) {
+		return keywords?.includes(URL_ROW_KEYWORD) ? 1 : computeCommandScore(value, search, keywords);
+	}
 
 	const views = [
 		{ href: resolve('/(app)'), label: 'Inbox', icon: 'inbox', kbd: ['G', 'I'] },
@@ -102,6 +114,15 @@
 	const chipView = $derived(currentFeed ? null : (chipViews[page.url.pathname] ?? null));
 
 	let query = $state('');
+
+	/**
+	 * Clears the query on every close this component performs. Closes bits-ui starts itself
+	 * (Escape, overlay) go through `onOpenChange`, and the parent only ever opens the palette.
+	 */
+	function closePalette() {
+		open = false;
+		query = '';
+	}
 
 	function looksLikeUrl(input: string): boolean {
 		const text = input.trim();
@@ -248,7 +269,7 @@
 				label: 'Save article',
 				icon: 'plus',
 				kbd: ['↵'],
-				keywords: ['url', 'save', url],
+				keywords: ['url', 'save', url, URL_ROW_KEYWORD],
 				detail: url,
 				run: () => saveTypedUrl(url)
 			});
@@ -315,12 +336,12 @@
 
 	/** Closes the palette first so the next dialog or page gets focus, not the palette's trigger. */
 	async function choose(run: () => void | Promise<void>) {
-		open = false;
+		closePalette();
 		await tick();
 		await run();
 	}
 
-	onMount(() => registerShortcut('mod+/', () => (open = !open)));
+	onMount(() => registerShortcut('mod+/', () => (open ? closePalette() : (open = true))));
 </script>
 
 <Dialog.Root
@@ -343,7 +364,7 @@
 			</Dialog.Description>
 
 			{#if open}
-				<Command.Root label="Command palette" loop>
+				<Command.Root label="Command palette" loop filter={filterCommands}>
 					{#if chipView || currentFeed || currentItem.value}
 						<div class="flex flex-wrap gap-1.5 px-3.5 pt-3">
 							{#if currentFeed}
@@ -387,7 +408,7 @@
 						<Command.Input
 							bind:value={query}
 							autofocus
-							class="h-full w-full border-0 bg-transparent text-md text-text placeholder:text-faint focus:border-0 focus:ring-0 focus:outline-none"
+							class={COMMAND_INPUT_CLASS}
 							placeholder="Type a command or search articles…"
 						/>
 					</label>
@@ -406,7 +427,7 @@
 									<Command.GroupItems>
 										{#each itemCommands as command (command.value)}
 											<Command.Item
-												class={ROW_CLASS}
+												class={COMMAND_ITEM_CLASS}
 												value={command.value}
 												keywords={command.keywords}
 												onSelect={() => choose(command.run)}
@@ -433,7 +454,7 @@
 								<Command.GroupItems>
 									{#each createCommands as command (command.value)}
 										<Command.Item
-											class={ROW_CLASS}
+											class={COMMAND_ITEM_CLASS}
 											value={command.value}
 											keywords={command.keywords}
 											onSelect={() => choose(command.run)}
@@ -464,7 +485,7 @@
 								<Command.GroupItems>
 									{#each goCommands as command (command.value)}
 										<Command.Item
-											class={ROW_CLASS}
+											class={COMMAND_ITEM_CLASS}
 											value={command.value}
 											keywords={command.keywords}
 											onSelect={() => choose(command.run)}
@@ -484,7 +505,7 @@
 									{/each}
 									{#each feeds as feed (feed.id)}
 										<Command.Item
-											class={ROW_CLASS}
+											class={COMMAND_ITEM_CLASS}
 											value={`feed ${feed.id}`}
 											keywords={[feed.title, 'feed']}
 											onSelect={() =>
@@ -503,7 +524,7 @@
 									<Command.GroupItems>
 										{#each actionCommands as command (command.value)}
 											<Command.Item
-												class={ROW_CLASS}
+												class={COMMAND_ITEM_CLASS}
 												value={command.value}
 												keywords={command.keywords}
 												onSelect={() => choose(command.run)}
