@@ -1,10 +1,12 @@
 <script lang="ts">
 	import {
 		ALERT_CLASS,
+		DANGER_BUTTON_CLASS,
 		GHOST_BUTTON_CLASS,
 		ICON_BUTTON_CLASS,
-		OUTLINE_BUTTON_CLASS,
-		SEGMENT_CLASS
+		MENU_CONTENT_CLASS,
+		MENU_ITEM_CLASS,
+		OUTLINE_BUTTON_CLASS
 	} from '#lib/ui.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
@@ -13,17 +15,28 @@
 	import { toast } from 'svelte-sonner';
 	import { readingStyle } from '#lib/reading.ts';
 	import { restoreScrollTop, scrollProgress } from '#lib/reading-position.ts';
-	import { hasOriginal, hostname, readingTime, relativeTime } from '#lib/format.ts';
+	import { hasOriginal, hostname, readingTime } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
+	import { DropdownMenu } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
-	import Logo from '#lib/components/Logo.svelte';
+	import { setCurrentItem } from '#lib/current-item.svelte.ts';
+	import FeedIcon from '#lib/components/FeedIcon.svelte';
 	import { APP_NAME } from '#lib/app-name.ts';
-	import { MARKED_NEW, MARK_NEW, MARK_SEEN, NEW_LABEL, SEEN_LABEL } from '#lib/terminology.ts';
+	import {
+		MARKED_NEW,
+		MARK_NEW,
+		MARK_SEEN,
+		MOVE_TO_INBOX,
+		NEW_LABEL,
+		SEEN_LABEL
+	} from '#lib/terminology.ts';
 	import TypographyPopover from '#lib/components/TypographyPopover.svelte';
 	import SnoozeMenu from '#lib/components/SnoozeMenu.svelte';
 	import DeleteItemDialog from '#lib/components/DeleteItemDialog.svelte';
 	import LinkContextMenu from '#lib/components/LinkContextMenu.svelte';
-	import { deleteItem, nextInboxItem, showUndoToast, triage } from '#lib/triage-client.ts';
+	import SplitList from '#lib/components/SplitList.svelte';
+	import SplitRail from '#lib/components/SplitRail.svelte';
+	import { deleteItem, showUndoToast, triage } from '#lib/triage-client.ts';
 	import { unsubscribeFromFeed } from '#lib/feed-client.ts';
 	import type { Typography } from '#lib/server/db/schema.ts';
 	import type { PageProps } from './$types';
@@ -32,6 +45,7 @@
 
 	const item = $derived(data.item);
 	const headings = $derived(data.headings);
+	const position = $derived(data.position);
 	// A primitive so the article-change effect only reruns when the article really changes, not
 	// when invalidateAll() hands back a fresh item object for the same id.
 	const itemId = $derived(item.id);
@@ -43,19 +57,21 @@
 	const tryingHarder = $derived(pending && hasContent);
 	// Kept items outlive their feed, so the server sends null once the subscription is gone.
 	const feed = $derived(data.feed ?? null);
+	const sourceName = $derived(item.sourceName || item.siteName || hostname(item.url));
+	const siteHost = $derived(original ? hostname(item.url) : null);
+	const faviconUrl = $derived(item.sourceFaviconPng ? `/api/items/${item.id}/favicon` : null);
 
 	let typography = $state<Typography>(untrack(() => data.settings.typography));
-	let sidebarOpen = $state(false);
 	let infoOpen = $state(untrack(() => data.settings.infoOpen));
 	let infoSheetOpen = $state(false);
 	let deleteOpen = $state(false);
 	let isPhone = $state(false);
-	let tab = $state<'contents' | 'info' | null>(null);
+	let isSplit = $state(false);
 	let progress = $state(untrack(() => item.progress));
+	const percent = $derived(Math.round(progress * 100));
 	let read = $state(untrack(() => Boolean(item.readAt)));
 	let activeHeading = $state<string | null>(untrack(() => headings[0]?.id ?? null));
 	let scroller = $state<HTMLDivElement | null>(null);
-	let scrollbarWidth = $state(0);
 	let restored = $state(false);
 	let articleEl = $state<HTMLElement | null>(null);
 	let bodyEl = $state<HTMLElement | null>(null);
@@ -65,20 +81,7 @@
 	let restoreToken = 0;
 	let lastSent = untrack(() => item.progress);
 
-	const activeTab = $derived(tab ?? (headings.length >= 3 ? 'contents' : 'info'));
-	const infoVisible = $derived(isPhone ? infoSheetOpen : infoOpen);
-
-	// The header overlays the scroller, so keep it clear of the scrollbar.
-	$effect(() => {
-		const el = scroller;
-		if (!el) return;
-		const measure = () => (scrollbarWidth = el.offsetWidth - el.clientWidth);
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(el);
-		if (el.firstElementChild) observer.observe(el.firstElementChild);
-		return () => observer.disconnect();
-	});
+	const RING = 15.71;
 
 	function formatDate(value: Date | string | null | undefined): string {
 		if (!value) return '—';
@@ -91,6 +94,33 @@
 
 	function withoutScheme(value: string): string {
 		return value.replace(/^https?:\/\//, '');
+	}
+
+	function stateLabel(state: 'inbox' | 'snoozed' | 'done'): string {
+		return state === 'inbox' ? 'Inbox' : state === 'snoozed' ? 'Snoozed' : 'Done';
+	}
+
+	/** The state glyph from the design system: a ring with the reading progress drawn inside. */
+	function ringDash(value: number): string {
+		const clamped = Math.min(1, Math.max(0, value));
+		return `${(clamped * RING).toFixed(2)} ${RING}`;
+	}
+
+	function wordCount(value: number | null): string {
+		return value ? value.toLocaleString() : '—';
+	}
+
+	/** "2 days ago" for the properties rail, where the inbox's compact "2d" reads as jargon. */
+	function relativeAdded(value: Date | string): string {
+		const date = value instanceof Date ? value : new Date(value);
+		const elapsed = Date.now() - date.getTime();
+		const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+
+		if (elapsed < 60_000) return relative.format(0, 'second');
+		if (elapsed < 3_600_000) return relative.format(-Math.round(elapsed / 60_000), 'minute');
+		if (elapsed < 86_400_000) return relative.format(-Math.round(elapsed / 3_600_000), 'hour');
+		if (elapsed < 7 * 86_400_000) return relative.format(-Math.round(elapsed / 86_400_000), 'day');
+		return formatDate(value);
 	}
 
 	async function saveSettings(patch: Record<string, unknown>) {
@@ -137,6 +167,21 @@
 		void goto(target, { state: page.state });
 	}
 
+	function goToNeighbour(direction: 1 | -1) {
+		// The info sheet, delete confirmation and the action menus own the keyboard while open.
+		if (
+			infoSheetOpen ||
+			document.querySelector(
+				'[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"]'
+			)
+		)
+			return;
+
+		const id = direction === 1 ? position?.nextId : position?.prevId;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus the active filter
+		if (id) void goto(`${resolve('/(reader)/item/[id]', { id })}${page.url.search}`);
+	}
+
 	function openOriginal() {
 		if (original) window.open(item.url, '_blank', 'noopener,noreferrer');
 	}
@@ -165,7 +210,7 @@
 	}
 
 	function toggleInfo() {
-		if (isPhone) {
+		if (isPhone || isSplit) {
 			infoSheetOpen = !infoSheetOpen;
 			return;
 		}
@@ -173,31 +218,43 @@
 		void saveSettings({ infoOpen });
 	}
 
+	/** Closes the transient properties sheet; the docked rail is the only part of this that persists. */
+	function closeInfo() {
+		if (isPhone || isSplit) {
+			infoSheetOpen = false;
+			return;
+		}
+		infoOpen = false;
+		void saveSettings({ infoOpen });
+	}
+
 	async function markDoneAndNext() {
+		// The neighbour and filter come from the list the reader shows, not a separate inbox query.
+		const search = page.url.search;
+		const nextId = position?.nextId ?? null;
 		const result = await triage('done', [item.id]);
 		if (!result?.undoToken) return;
 
 		showUndoToast('Moved to Done', result.undoToken);
 		infoSheetOpen = false;
-		sidebarOpen = false;
 
-		const next = await nextInboxItem(item.id);
-		if (next) void goto(resolve('/(reader)/item/[id]', { id: next.id }));
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus the active filter
+		if (nextId) void goto(`${resolve('/(reader)/item/[id]', { id: nextId })}${search}`);
 		else void goto(resolve('/(app)'));
 	}
 
 	async function deleteAndNext(): Promise<boolean> {
-		// The server needs the row to find the following item, so ask before deleting it.
-		const next = await nextInboxItem(item.id);
+		const search = page.url.search;
+		const nextId = position?.nextId ?? null;
 		const result = await deleteItem(item.id);
 		if (result === 'failed') return false;
 
 		showUndoToast('Deleted', null);
 		infoSheetOpen = false;
-		sidebarOpen = false;
 
-		if (next && next.id !== item.id) {
-			void goto(resolve('/(reader)/item/[id]', { id: next.id }), { replace: true });
+		if (nextId) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus the active filter
+			void goto(`${resolve('/(reader)/item/[id]', { id: nextId })}${search}`, { replace: true });
 		} else {
 			void goto(resolve('/(app)'), { replace: true });
 		}
@@ -331,6 +388,18 @@
 		if (restored) void sendProgress(id, true);
 	}
 
+	// The command palette's Item group acts on the open article.
+	$effect(() => {
+		setCurrentItem({
+			id: item.id,
+			title: item.title || hostname(item.url),
+			sourceName: item.sourceName || item.siteName || null,
+			url: item.url,
+			pinned: item.pinned
+		});
+		return () => setCurrentItem(null);
+	});
+
 	// Runs for the first article and for every later change (`e`, Back/Forward), because the page
 	// component is reused: itemId is the only tracked value.
 	$effect(() => {
@@ -417,16 +486,22 @@
 
 	onMount(() => {
 		const phoneQuery = window.matchMedia('(max-width: 767px)');
-		const updatePhone = () => (isPhone = phoneQuery.matches);
-		updatePhone();
-		phoneQuery.addEventListener('change', updatePhone);
+		const splitQuery = window.matchMedia('(min-width: 1024px) and (max-width: 1279px)');
+		const updateViewport = () => {
+			isPhone = phoneQuery.matches;
+			isSplit = splitQuery.matches;
+		};
+		updateViewport();
+		phoneQuery.addEventListener('change', updateViewport);
+		splitQuery.addEventListener('change', updateViewport);
 
 		const unregister = [
 			registerShortcut('u', backToInbox),
 			registerShortcut('Escape', backToInbox),
 			registerShortcut('shift+u', () => void setRead(false)),
 			registerShortcut('v', openOriginal),
-			registerShortcut('[', () => (sidebarOpen = !sidebarOpen)),
+			registerShortcut('j', () => goToNeighbour(1)),
+			registerShortcut('k', () => goToNeighbour(-1)),
 			registerShortcut(']', toggleInfo),
 			registerShortcut('e', () => void markDoneAndNext()),
 			registerShortcut('b', openSnoozeMenu),
@@ -439,7 +514,8 @@
 
 		return () => {
 			for (const stop of unregister) stop();
-			phoneQuery.removeEventListener('change', updatePhone);
+			phoneQuery.removeEventListener('change', updateViewport);
+			splitQuery.removeEventListener('change', updateViewport);
 		};
 	});
 </script>
@@ -448,469 +524,492 @@
 	<title>{item.title || 'Reading'} · {APP_NAME}</title>
 </svelte:head>
 
-<div class="flex h-dvh overflow-hidden bg-bg text-text">
-	{#if isPhone && sidebarOpen}
-		<button
-			type="button"
-			class="fixed inset-0 z-20 bg-overlay md:hidden"
-			aria-label="Close sidebar"
-			onclick={() => (sidebarOpen = false)}
-		></button>
+<div
+	class="flex h-dvh overflow-hidden bg-bg text-text xl:bg-frame xl:p-2 split:bg-frame split:py-2.5 split:pr-2.5"
+>
+	{#if isSplit}
+		<SplitRail feeds={data.feeds} />
 	{/if}
 
-	<aside
-		class={[
-			'flex shrink-0 flex-col border-r border-border bg-side transition-[width] duration-200',
-			sidebarOpen
-				? 'w-[220px] max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-30'
-				: 'w-14 max-md:hidden'
-		]}
+	<!-- Desktop and tablet frame the reader as one inset panel; the phone uses the full width. -->
+	<div
+		class="contents xl:flex xl:min-w-0 xl:flex-1 xl:overflow-hidden xl:rounded-lg xl:border xl:border-border xl:bg-bg split:flex split:min-w-0 split:flex-1 split:overflow-hidden split:rounded-lg split:border split:border-border split:bg-bg"
 	>
-		<div class="flex h-[52px] items-center gap-2 px-2">
-			<button
-				type="button"
-				class={ICON_BUTTON_CLASS}
-				aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-				title="Sidebar ([)"
-				onclick={() => (sidebarOpen = !sidebarOpen)}
-			>
-				<Logo />
-			</button>
-			{#if sidebarOpen}
-				<span class="flex-1 truncate text-base font-semibold tracking-tight">{APP_NAME}</span>
-				<Icon name="panel-left" size={16} class="text-muted" />
-			{/if}
-		</div>
+		{#if isSplit}
+			<SplitList inbox={data.inbox} currentId={itemId} />
+		{/if}
 
-		<nav class="px-2">
-			<a
-				href={resolve('/(app)')}
-				class={[
-					'flex h-8 items-center gap-2 rounded-md text-base text-muted hover:bg-hover hover:text-text',
-					sidebarOpen ? 'px-2' : 'justify-center'
-				]}
-				title="Back to inbox (u)"
-				onclick={(event) => {
-					event.preventDefault();
-					backToInbox();
-				}}
-			>
-				<Icon name="inbox" size={16} class="shrink-0" />
-				{#if sidebarOpen}<span class="flex-1">Inbox</span>{/if}
-			</a>
-		</nav>
-	</aside>
-
-	<main class="relative flex min-w-0 flex-1 flex-col">
-		<div
-			class="pointer-events-none absolute top-0 left-0 z-20 h-0.5 bg-accent"
-			style:width={`${progress * 100}%`}
-			data-testid="reader-progress"
-			aria-hidden="true"
-		></div>
-
-		<header
-			class="absolute inset-x-0 top-0 z-10 flex h-[52px] items-center gap-1 px-2"
-			style:right={`${scrollbarWidth}px`}
-		>
-			<button
-				type="button"
-				class={GHOST_BUTTON_CLASS}
-				title="Back to inbox (u)"
-				onclick={backToInbox}
-			>
-				<Icon name="back" size={16} />
-				<span class="hidden sm:inline">Inbox</span>
-			</button>
-
-			<button
-				type="button"
-				class={ICON_BUTTON_CLASS}
-				aria-label="Toggle sidebar"
-				title="Sidebar ([)"
-				onclick={() => (sidebarOpen = !sidebarOpen)}
-			>
-				<Icon name="panel-left" size={16} />
-			</button>
-
-			<span class="flex-1"></span>
-
-			<div class="flex items-center gap-0.5">
-				<button
-					type="button"
-					class={ICON_BUTTON_CLASS}
-					aria-label="Mark done"
-					title="Done and next (e)"
-					data-testid="reader-done"
-					onclick={() => void markDoneAndNext()}
+		<main class="relative flex min-w-0 flex-1 flex-col">
+			{#if isPhone}
+				<header
+					class="relative flex h-[52px] shrink-0 items-center gap-0.5 border-b border-border px-1"
 				>
-					<Icon name="check" size={16} />
-				</button>
-
-				<SnoozeMenu
-					id="reader-snooze"
-					onselect={(at: Date) => void snoozeItem(at)}
-					class={ICON_BUTTON_CLASS}
-					ariaLabel="Snooze"
-					title="Snooze (b)"
+					<button
+						type="button"
+						class="flex h-11 items-center gap-0.5 rounded-full pr-2.5 pl-1.5 text-md text-body hover:bg-hover focus:outline-none focus-visible:bg-hover"
+						aria-label="Back to Inbox"
+						onclick={backToInbox}
+					>
+						<Icon name="chevron-left" size={22} />
+						Inbox
+					</button>
+					<span class="flex-1 text-center text-base text-muted tabular-nums">
+						{#if position}{position.index} of {position.total}{/if}
+					</span>
+					{#if hasContent}
+						<TypographyPopover {typography} onchange={changeTypography} large />
+					{/if}
+					<button
+						type="button"
+						class="grid size-11 place-items-center rounded-full text-body hover:bg-hover focus:outline-none focus-visible:bg-hover"
+						aria-label="Toggle info panel"
+						aria-pressed={infoSheetOpen}
+						onclick={toggleInfo}
+					>
+						<Icon name="info" size={20} />
+					</button>
+					<span
+						class="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent"
+						style:width={`${progress * 100}%`}
+						data-testid="reader-progress"
+						aria-hidden="true"
+					></span>
+				</header>
+			{:else}
+				<header
+					class="relative flex h-[52px] shrink-0 items-center gap-1 border-b border-border px-2"
 				>
-					<Icon name="clock" size={16} />
-				</SnoozeMenu>
+					<button
+						type="button"
+						class={[ICON_BUTTON_CLASS, 'split:hidden']}
+						aria-label="Back to Inbox"
+						title="Back to inbox (u)"
+						onclick={backToInbox}
+					>
+						<Icon name="back" size={16} />
+					</button>
 
-				<button
-					type="button"
-					class={[ICON_BUTTON_CLASS, item.pinned && 'bg-hover text-accent']}
-					aria-label={item.pinned ? 'Unpin' : 'Pin'}
-					aria-pressed={item.pinned}
-					title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
-					data-testid="reader-pin"
-					onclick={() => void togglePin()}
-				>
-					<Icon name="pin" size={16} />
-				</button>
+					<nav
+						aria-label="Breadcrumb"
+						class="flex min-w-0 flex-1 items-center gap-1.5 px-1 text-base text-muted"
+					>
+						<a
+							href={resolve('/(app)')}
+							class="shrink-0 rounded-sm hover:text-text focus:outline-none focus-visible:text-text max-lg:hidden split:hidden"
+							onclick={(event) => {
+								event.preventDefault();
+								backToInbox();
+							}}
+						>
+							Inbox
+						</a>
+						<span aria-hidden="true" class="shrink-0 max-lg:hidden split:hidden">›</span>
+						<span class="flex min-w-0 items-center gap-1.5">
+							<FeedIcon name={sourceName} {faviconUrl} size={16} />
+							<span class="max-w-[180px] truncate" data-testid="reader-source">{sourceName}</span>
+						</span>
+						<span aria-hidden="true" class="shrink-0 max-lg:hidden split:hidden">›</span>
+						<span class="truncate text-text max-lg:hidden split:hidden">
+							{item.title || hostname(item.url)}
+						</span>
+					</nav>
 
-				<button
-					type="button"
-					class={ICON_BUTTON_CLASS}
-					aria-label="Delete"
-					title="Delete…"
-					data-testid="reader-delete"
-					onclick={() => (deleteOpen = true)}
-				>
-					<Icon name="trash" size={16} />
-				</button>
-			</div>
-
-			<span
-				class="hidden px-2 text-sm text-faint tabular-nums sm:inline"
-				aria-label="Reading progress"
-			>
-				{Math.round(progress * 100)}%
-			</span>
-
-			{#if tryingHarder}
-				<span class="px-2 text-sm text-muted" data-testid="try-harder-pending">
-					Trying harder…
-				</span>
-			{/if}
-
-			{#if hasContent}
-				<TypographyPopover {typography} onchange={changeTypography} />
-			{/if}
-
-			<button
-				type="button"
-				class={[ICON_BUTTON_CLASS, infoOpen && 'bg-hover text-text']}
-				aria-label="Toggle info panel"
-				aria-pressed={infoOpen}
-				title="Info panel (])"
-				onclick={toggleInfo}
-			>
-				<Icon name="info" size={16} />
-			</button>
-		</header>
-
-		<div
-			class="min-h-0 flex-1 overflow-y-auto"
-			bind:this={scroller}
-			onscroll={onScroll}
-			data-testid="reader-scroll"
-		>
-			{#if failed}
-				<div
-					class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
-				>
-					<p class="text-lg font-semibold">We couldn't extract this article</p>
-					<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
-						{item.extractError ||
-							'The page may be a video, a login wall, or an unsupported format. Your save is safe.'}
-					</p>
-					<div class="mt-5 flex flex-wrap items-center justify-center gap-2">
-						{#if data.tryHarder}
+					{#if position}
+						<span class="shrink-0 px-1 text-sm text-muted tabular-nums">
+							{position.index} / {position.total}
+						</span>
+						<div class="flex shrink-0 items-center gap-1">
 							<button
 								type="button"
-								data-testid="try-harder"
-								class={OUTLINE_BUTTON_CLASS}
-								onclick={runTryHarder}
+								class="grid size-7 place-items-center rounded-md border border-border text-muted hover:text-text focus:outline-none focus-visible:border-accent disabled:opacity-40"
+								aria-label="Previous item (k)"
+								title="Previous item (k)"
+								disabled={!position.prevId}
+								onclick={() => goToNeighbour(-1)}
 							>
-								<Icon name="wand" size={14} />
-								Try harder
+								<Icon name="chevron-up" size={12} />
 							</button>
-						{/if}
-						<a
-							href={item.url}
-							target="_blank"
-							rel="noopener noreferrer external"
-							class={OUTLINE_BUTTON_CLASS}
-						>
-							<Icon name="external" size={14} />
-							Open original
-						</a>
-					</div>
-				</div>
-			{:else if !item.content}
-				<div
-					class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
-				>
-					<p class="text-lg font-semibold">Extracting this article…</p>
-					<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
-						It will appear here as soon as the page has been read and cleaned up.
-					</p>
-					<a
-						href={item.url}
-						target="_blank"
-						rel="noopener noreferrer external"
-						class={[OUTLINE_BUTTON_CLASS, 'mt-5']}
+							<button
+								type="button"
+								class="grid size-7 place-items-center rounded-md border border-border text-muted hover:text-text focus:outline-none focus-visible:border-accent disabled:opacity-40"
+								aria-label="Next item (j)"
+								title="Next item (j)"
+								disabled={!position.nextId}
+								onclick={() => goToNeighbour(1)}
+							>
+								<Icon name="chevron-down" size={12} />
+							</button>
+						</div>
+						<span class="mx-1 h-[18px] w-px shrink-0 bg-border" aria-hidden="true"></span>
+					{/if}
+
+					{#if tryingHarder}
+						<span class="shrink-0 px-2 text-sm text-muted" data-testid="try-harder-pending">
+							Trying harder…
+						</span>
+					{/if}
+
+					{#if hasContent}
+						<TypographyPopover {typography} onchange={changeTypography} />
+					{/if}
+
+					<button
+						type="button"
+						class={ICON_BUTTON_CLASS}
+						aria-label="Toggle info panel"
+						aria-pressed={isSplit ? infoSheetOpen : infoOpen}
+						title="Info panel (])"
+						onclick={toggleInfo}
 					>
-						<Icon name="external" size={14} />
-						Open original
-					</a>
-				</div>
-			{:else}
-				<article class="reader-prose" style={readingStyle(typography)} bind:this={articleEl}>
-					<div class="reader-marker" bind:this={markerEl} aria-hidden="true"></div>
-					<header class="reader-head">
-						<p class="reader-kicker">{item.sourceName || item.siteName || hostname(item.url)}</p>
-						<h1>{item.title}</h1>
-						<p class="reader-byline">
-							{#if item.author}By {item.author} ·
-							{/if}
-							{#if item.publishedAt}{formatDate(item.publishedAt)} ·
-							{/if}
-							{readingTime(item.wordCount)} read
-						</p>
-						{#if item.leadImageUrl}
-							<img
-								class="reader-lead"
-								src={item.leadImageUrl}
-								alt=""
-								referrerpolicy="no-referrer"
-								loading="lazy"
-								decoding="async"
-							/>
-						{/if}
-					</header>
+						<Icon name="info" size={16} />
+					</button>
 
-					<div class="reader-body" bind:this={bodyEl}>
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized by extract() before storage -->
-						{@html item.content.html}
-					</div>
+					<button
+						type="button"
+						class={[
+							'grid size-8 shrink-0 place-items-center rounded-md hover:bg-hover focus:outline-none focus-visible:bg-hover',
+							item.pinned ? 'text-accent' : 'text-muted hover:text-text'
+						]}
+						aria-label={item.pinned ? 'Unpin' : 'Pin'}
+						aria-pressed={item.pinned}
+						title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
+						data-testid="reader-pin"
+						onclick={() => void togglePin()}
+					>
+						<Icon name="pin" size={16} />
+					</button>
 
-					<p class="reader-fin" aria-hidden="true">❦</p>
+					<SnoozeMenu
+						id="reader-snooze"
+						onselect={(at: Date) => void snoozeItem(at)}
+						class={ICON_BUTTON_CLASS}
+						ariaLabel="Snooze"
+						itemTitle={item.title || hostname(item.url)}
+						sourceName={item.sourceName || item.siteName || null}
+						title="Snooze (b)"
+					>
+						<Icon name="clock" size={16} />
+					</SnoozeMenu>
 
-					<div class="reader-done">
+					{#if original}
 						<button
 							type="button"
-							class="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-bg px-4 text-[13px] font-medium text-text hover:border-muted focus:outline-none"
-							data-testid="reader-done-bottom"
-							onclick={() => void markDoneAndNext()}
+							class={ICON_BUTTON_CLASS}
+							aria-label="Open original"
+							title="Open original (v)"
+							onclick={openOriginal}
 						>
-							<Icon name="check" size={15} />
-							Mark done
-							<kbd>e</kbd>
+							<Icon name="external" size={16} />
 						</button>
-					</div>
-				</article>
+					{/if}
 
-				<LinkContextMenu container={bodyEl} baseUrl={item.url} />
-			{/if}
-		</div>
-	</main>
+					{#if isSplit}
+						<button
+							type="button"
+							class={ICON_BUTTON_CLASS}
+							aria-label="Delete"
+							title="Delete…"
+							data-testid="reader-delete"
+							onclick={() => (deleteOpen = true)}
+						>
+							<Icon name="trash" size={16} />
+						</button>
+					{/if}
 
-	{#if isPhone && infoSheetOpen}
-		<button
-			type="button"
-			class="fixed inset-0 z-20 bg-overlay md:hidden"
-			aria-label="Close info panel"
-			onclick={() => (infoSheetOpen = false)}
-		></button>
-	{/if}
-
-	<aside
-		class={[
-			'shrink-0 overflow-hidden bg-side transition-[width] duration-200',
-			infoVisible
-				? 'w-[280px] border-l border-border max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:h-[62dvh] max-md:w-full max-md:rounded-t-lg max-md:border-t max-md:border-l-0'
-				: 'w-0 border-l-0 max-md:hidden'
-		]}
-		data-testid="info-panel"
-	>
-		<div class="flex h-full w-[280px] flex-col p-3.5 max-md:w-full">
-			<div class="mb-2 flex items-center justify-between md:hidden">
-				<span class="text-base font-medium text-text">Info</span>
-				<button
-					type="button"
-					class={ICON_BUTTON_CLASS}
-					aria-label="Close info panel"
-					onclick={() => (infoSheetOpen = false)}
-				>
-					<Icon name="close" size={16} />
-				</button>
-			</div>
-
-			{#if item.state === 'done'}
-				<button
-					type="button"
-					class={[OUTLINE_BUTTON_CLASS, 'mb-2 w-full']}
-					onclick={() => void moveToInbox()}
-				>
-					<Icon name="inbox" size={14} />
-					Move to inbox
-				</button>
-			{/if}
-
-			<div class="grid gap-1.5">
-				{#if original}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external original URL -->
-					<a
-						href={item.url}
-						target="_blank"
-						rel="noopener noreferrer external"
-						class={OUTLINE_BUTTON_CLASS}
-					>
-						Open original
-						<kbd class="ml-auto">v</kbd>
-					</a>
-				{/if}
-				<button type="button" class={OUTLINE_BUTTON_CLASS} onclick={() => void setRead(!read)}>
-					{read ? MARK_NEW : MARK_SEEN}
-					<kbd class="ml-auto">⇧u</kbd>
-				</button>
-				{#if feed}
 					<button
 						type="button"
-						class={OUTLINE_BUTTON_CLASS}
-						data-testid="unsubscribe"
-						onclick={() => void unsubscribeItem()}
+						class={[OUTLINE_BUTTON_CLASS, 'ml-1 gap-2 pr-1.5']}
+						aria-label="Mark done"
+						title="Done and next (e)"
+						data-testid="reader-done"
+						onclick={() => void markDoneAndNext()}
 					>
-						Unsubscribe
+						<Icon name="check" size={14} class="text-success" />
+						Mark done
+						<kbd>E</kbd>
 					</button>
-				{/if}
-			</div>
-
-			{#if hasContent && data.tryHarder && original}
-				<button
-					type="button"
-					class={[OUTLINE_BUTTON_CLASS, 'mt-1.5 w-full']}
-					disabled={pending}
-					onclick={runTryHarder}
-				>
-					<Icon name="wand" size={14} />
-					{pending ? 'Trying harder…' : 'Try harder'}
-				</button>
+					<span
+						class="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent"
+						style:width={`${progress * 100}%`}
+						data-testid="reader-progress"
+						aria-hidden="true"
+					></span>
+				</header>
 			{/if}
 
-			{#if hasContent}
-				<div class="mx-0.5 my-4">
-					<div class="mb-1.5 flex justify-between text-sm text-muted tabular-nums">
-						<span>Reading progress</span>
-						<span>{Math.round(progress * 100)}%</span>
-					</div>
-					<span class="block h-1 rounded-sm bg-border">
-						<span class="block h-full rounded-sm bg-accent" style:width={`${progress * 100}%`}
-						></span>
-					</span>
-				</div>
-			{/if}
-
-			{#if item.extractError && item.extractStatus === 'ok'}
-				<p class={[ALERT_CLASS, 'mb-3']} role="alert">
-					{item.extractError}
-				</p>
-			{/if}
-
-			<div class="mb-3 flex rounded-lg bg-kbd p-0.5" role="tablist" aria-label="Article details">
-				{#if headings.length > 0}
-					<button
-						type="button"
-						role="tab"
-						aria-selected={activeTab === 'contents'}
-						class={[
-							SEGMENT_CLASS,
-							activeTab === 'contents' ? 'bg-bg text-text shadow-sm' : 'text-muted'
-						]}
-						onclick={() => (tab = 'contents')}
+			<div
+				class="min-h-0 flex-1 overflow-y-auto"
+				bind:this={scroller}
+				onscroll={onScroll}
+				data-testid="reader-scroll"
+				style:padding-bottom={isPhone ? 'calc(84px + env(safe-area-inset-bottom))' : undefined}
+			>
+				{#if failed}
+					<div
+						class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
 					>
-						<Icon name="list" size={14} />
-						Contents
-					</button>
-				{/if}
-				<button
-					type="button"
-					role="tab"
-					aria-selected={activeTab === 'info'}
-					class={[SEGMENT_CLASS, activeTab === 'info' ? 'bg-bg text-text shadow-sm' : 'text-muted']}
-					onclick={() => (tab = 'info')}
-				>
-					<Icon name="info" size={14} />
-					Info
-				</button>
-			</div>
-
-			<div class="min-h-0 flex-1 overflow-y-auto">
-				{#if activeTab === 'contents' && headings.length > 0}
-					<ol class="space-y-0.5">
-						{#each headings as heading (heading.id)}
-							<li>
+						<p class="text-lg font-semibold">We couldn't extract this article</p>
+						<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
+							{item.extractError ||
+								'The page may be a video, a login wall, or an unsupported format. Your save is safe.'}
+						</p>
+						<div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+							{#if data.tryHarder}
 								<button
 									type="button"
-									class={[
-										'w-full border-l-2 py-[7px] pr-2 text-left text-base',
-										heading.level === 3 ? 'pl-6' : 'pl-2.5',
-										activeHeading === heading.id
-											? 'border-accent font-medium text-text'
-											: 'border-border text-muted hover:text-text'
-									]}
-									onclick={() => jumpTo(heading.id)}
+									data-testid="try-harder"
+									class={OUTLINE_BUTTON_CLASS}
+									onclick={runTryHarder}
 								>
-									{heading.text}
+									<Icon name="wand" size={14} />
+									Try harder
 								</button>
-							</li>
-						{/each}
-					</ol>
-				{:else}
-					<dl class="grid grid-cols-[76px_1fr] gap-x-2 gap-y-2.5 px-0.5 text-base">
-						<dt class="text-faint">Source</dt>
-						<dd class="break-words text-text">
-							{item.sourceName || item.siteName || hostname(item.url)}
-						</dd>
-						<dt class="text-faint">Author</dt>
-						<dd class="break-words text-text">{item.author || '—'}</dd>
-						<dt class="text-faint">Published</dt>
-						<dd class="text-text">{formatDate(item.publishedAt)}</dd>
-						<dt class="text-faint">Saved</dt>
-						<dd class="text-text">{item.savedAt ? relativeTime(item.savedAt) : '—'}</dd>
-						<dt class="text-faint">Length</dt>
-						<dd class="text-text">
-							{item.wordCount ? `${item.wordCount.toLocaleString()} words` : '—'}
-							{#if item.wordCount}· {readingTime(item.wordCount)}{/if}
-						</dd>
-						<dt class="text-faint">Status</dt>
-						<dd class="text-text">{read ? SEEN_LABEL : NEW_LABEL}</dd>
-						<dt class="text-faint">Extractor</dt>
-						<dd class="break-all text-text">{item.content?.extractor ?? '—'}</dd>
-						{#if original}
-							<dt class="text-faint">URL</dt>
-							<dd class="break-all">
+							{/if}
+							{#if original}
 								<a
 									href={item.url}
 									target="_blank"
 									rel="noopener noreferrer external"
-									class="text-accent hover:underline"
+									class={OUTLINE_BUTTON_CLASS}
 								>
-									{withoutScheme(item.url)}
+									<Icon name="external" size={14} />
+									Open original
 								</a>
-							</dd>
+							{/if}
+						</div>
+					</div>
+				{:else if !item.content}
+					<div
+						class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
+					>
+						<p class="text-lg font-semibold">Extracting this article…</p>
+						<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
+							It will appear here as soon as the page has been read and cleaned up.
+						</p>
+						{#if original}
+							<a
+								href={item.url}
+								target="_blank"
+								rel="noopener noreferrer external"
+								class={[OUTLINE_BUTTON_CLASS, 'mt-5']}
+							>
+								<Icon name="external" size={14} />
+								Open original
+							</a>
 						{/if}
-					</dl>
+					</div>
+				{:else}
+					<article class="reader-prose" style={readingStyle(typography)} bind:this={articleEl}>
+						<div class="reader-marker" bind:this={markerEl} aria-hidden="true"></div>
+						<header class="reader-head">
+							<p class="reader-kicker">
+								<FeedIcon name={sourceName} {faviconUrl} size={16} />
+								<span>{sourceName}</span>
+								{#if isPhone}
+									{#if item.wordCount}
+										<span aria-hidden="true">·</span>
+										<span>{readingTime(item.wordCount)}</span>
+									{/if}
+								{:else if siteHost && siteHost !== sourceName}
+									<span aria-hidden="true">·</span>
+									<span>{siteHost}</span>
+								{/if}
+							</p>
+							<h1>{item.title}</h1>
+							<p class="reader-byline">
+								{#if item.author}<span>{item.author}</span>{/if}
+								{#if item.author && (item.publishedAt || (!isPhone && item.wordCount))}
+									<span aria-hidden="true">·</span>
+								{/if}
+								{#if item.publishedAt}<span>{formatDate(item.publishedAt)}</span>{/if}
+								{#if !isPhone && item.wordCount}
+									{#if item.publishedAt}<span aria-hidden="true">·</span>{/if}
+									<span>{readingTime(item.wordCount)} read</span>
+								{/if}
+							</p>
+							{#if item.leadImageUrl}
+								<img
+									class="reader-lead"
+									src={item.leadImageUrl}
+									alt=""
+									referrerpolicy="no-referrer"
+									loading="lazy"
+									decoding="async"
+								/>
+							{/if}
+						</header>
+
+						<div class="reader-body" bind:this={bodyEl}>
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized by extract() before storage -->
+							{@html item.content.html}
+						</div>
+
+						<p class="reader-fin" aria-hidden="true">❦</p>
+
+						<div class="reader-done">
+							<button
+								type="button"
+								class={[OUTLINE_BUTTON_CLASS, 'gap-2 font-sans']}
+								data-testid="reader-done-bottom"
+								onclick={() => void markDoneAndNext()}
+							>
+								<Icon name="check" size={15} class="text-success" />
+								Mark done
+								<kbd>e</kbd>
+							</button>
+						</div>
+					</article>
+
+					<LinkContextMenu container={bodyEl} baseUrl={item.url} />
 				{/if}
 			</div>
 
-			<p class="mt-auto flex items-center gap-1 pt-4 text-sm text-faint">
-				<kbd>[</kbd> sidebar · <kbd>]</kbd> this panel
-			</p>
-		</div>
-	</aside>
+			{#if isPhone}
+				<nav
+					aria-label="Item actions"
+					class="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-frame px-2 pt-1.5"
+					style:padding-bottom="max(0.375rem, env(safe-area-inset-bottom))"
+				>
+					<button
+						type="button"
+						class="flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-sm font-medium text-body"
+						data-testid="reader-done"
+						onclick={() => void markDoneAndNext()}
+					>
+						<Icon name="check" size={22} class="text-success" />
+						Done
+					</button>
+					<SnoozeMenu
+						id="reader-snooze"
+						onselect={(at: Date) => void snoozeItem(at)}
+						class="flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-sm font-medium text-body"
+						ariaLabel="Snooze"
+						itemTitle={item.title || hostname(item.url)}
+						sourceName={item.sourceName || item.siteName || null}
+						title="Snooze (b)"
+					>
+						<Icon name="clock" size={22} />
+						Snooze
+					</SnoozeMenu>
+					<button
+						type="button"
+						class={[
+							'flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-sm font-medium',
+							item.pinned ? 'text-accent' : 'text-body'
+						]}
+						aria-pressed={item.pinned}
+						title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
+						data-testid="reader-pin"
+						onclick={() => void togglePin()}
+					>
+						<Icon name="pin" size={22} />
+						{item.pinned ? 'Pinned' : 'Pin'}
+					</button>
+					{#if original}
+						<button
+							type="button"
+							class="flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-sm font-medium text-body"
+							onclick={openOriginal}
+						>
+							<Icon name="external" size={22} />
+							Original
+						</button>
+					{/if}
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger
+							class="flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-sm font-medium text-body"
+							aria-label="More actions"
+							title="More actions"
+						>
+							<Icon name="ellipsis" size={22} />
+							More
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Portal>
+							<DropdownMenu.Content
+								align="end"
+								sideOffset={8}
+								class={[MENU_CONTENT_CLASS, 'w-[232px]']}
+							>
+								<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void setRead(!read)}>
+									<Icon name="check" size={14} class="text-muted" />
+									{read ? MARK_NEW : MARK_SEEN}
+									<kbd class="ml-auto">⇧U</kbd>
+								</DropdownMenu.Item>
+								{#if item.state === 'done'}
+									<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void moveToInbox()}>
+										<Icon name="inbox" size={14} class="text-muted" />
+										{MOVE_TO_INBOX}
+									</DropdownMenu.Item>
+								{/if}
+								{#if feed}
+									<DropdownMenu.Item
+										class={MENU_ITEM_CLASS}
+										data-testid="unsubscribe"
+										onSelect={() => void unsubscribeItem()}
+									>
+										<Icon name="rss" size={14} class="text-muted" />
+										Unsubscribe
+									</DropdownMenu.Item>
+								{/if}
+								{#if hasContent && data.tryHarder && original}
+									<DropdownMenu.Item
+										class={MENU_ITEM_CLASS}
+										disabled={pending}
+										onSelect={() => void runTryHarder()}
+									>
+										<Icon name="wand" size={14} class="text-muted" />
+										{pending ? 'Trying harder…' : 'Try harder'}
+									</DropdownMenu.Item>
+								{/if}
+								<DropdownMenu.Separator class="my-1 h-px bg-border" />
+								<DropdownMenu.Item
+									class={[MENU_ITEM_CLASS, 'text-danger data-highlighted:bg-danger/5']}
+									data-testid="reader-delete"
+									onSelect={() => (deleteOpen = true)}
+								>
+									<Icon name="trash" size={14} />
+									Delete…
+								</DropdownMenu.Item>
+							</DropdownMenu.Content>
+						</DropdownMenu.Portal>
+					</DropdownMenu.Root>
+				</nav>
+			{/if}
+		</main>
+
+		{#if !isPhone && !isSplit}
+			<aside
+				class={[
+					'mt-[52px] flex shrink-0 flex-col overflow-hidden border-l border-border bg-bg transition-[width] duration-200 max-md:hidden split:hidden',
+					infoOpen ? 'w-[280px]' : 'w-0 border-l-0'
+				]}
+				data-testid="info-panel"
+				aria-label="Item details"
+			>
+				<div class="h-full w-[280px] overflow-y-auto">
+					{@render propertiesPanel(false)}
+				</div>
+			</aside>
+		{/if}
+
+		{#if (isPhone || isSplit) && infoSheetOpen}
+			<button
+				type="button"
+				class="fixed inset-0 z-40 bg-overlay"
+				aria-label="Dismiss item details"
+				onclick={closeInfo}
+			></button>
+			<aside
+				class="fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-xl border border-border bg-bg"
+				style:padding-bottom="env(safe-area-inset-bottom)"
+				data-testid="info-panel"
+				aria-label="Item details"
+			>
+				<div class="mx-auto mt-2 h-1 w-9 rounded-full bg-border" aria-hidden="true"></div>
+				{@render propertiesPanel(true)}
+			</aside>
+		{/if}
+	</div>
 
 	<DeleteItemDialog
 		bind:open={deleteOpen}
@@ -918,3 +1017,212 @@
 		onconfirm={deleteAndNext}
 	/>
 </div>
+
+{#snippet propertiesPanel(withClose: boolean)}
+	<div class="flex min-h-full flex-col p-4 pb-5">
+		{#if withClose}
+			<div class="mb-1.5 flex items-center justify-between">
+				<h2 class="px-2 section-label">Properties</h2>
+				<button
+					type="button"
+					class={ICON_BUTTON_CLASS}
+					aria-label="Close info panel"
+					onclick={closeInfo}
+				>
+					<Icon name="close" size={16} />
+				</button>
+			</div>
+		{:else}
+			<h2 class="mb-1.5 px-2 section-label">Properties</h2>
+		{/if}
+
+		<dl class="grid grid-cols-[76px_minmax(0,1fr)] gap-y-0.5">
+			<dt class="flex h-[30px] items-center pl-2 text-muted">State</dt>
+			<dd class="flex h-[30px] min-w-0 items-center gap-2 px-2 text-body">
+				<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" class="shrink-0">
+					<circle cx="7" cy="7" r="6" fill="none" stroke="var(--accent)" stroke-width="1.5" />
+					<circle
+						cx="7"
+						cy="7"
+						r="2.5"
+						fill="none"
+						stroke="var(--accent)"
+						stroke-width="5"
+						stroke-dasharray={ringDash(progress)}
+						transform="rotate(-90 7 7)"
+					/>
+				</svg>
+				<span class="truncate">{stateLabel(item.state)} · {percent}% read</span>
+			</dd>
+
+			<dt class="flex h-[30px] items-center pl-2 text-muted">Source</dt>
+			<dd class="flex h-[30px] min-w-0 items-center px-2 text-body">
+				<span class="truncate">{sourceName}</span>
+			</dd>
+
+			<dt class="flex h-[30px] items-center pl-2 text-muted">Author</dt>
+			<dd class="flex h-[30px] min-w-0 items-center px-2 text-body">
+				<span class="truncate">{item.author || '—'}</span>
+			</dd>
+
+			<dt class="flex h-[30px] items-center pl-2 text-muted">Published</dt>
+			<dd class="flex h-[30px] min-w-0 items-center px-2 text-body">
+				<span class="truncate">{item.publishedAt ? formatDate(item.publishedAt) : '—'}</span>
+			</dd>
+
+			<dt class="flex h-[30px] items-center pl-2 text-muted">Added</dt>
+			<dd class="flex h-[30px] min-w-0 items-center px-2 text-body">
+				<span class="truncate">{relativeAdded(item.savedAt ?? item.enteredInboxAt)}</span>
+			</dd>
+
+			<dt class="flex h-[30px] items-center pl-2 text-muted">Length</dt>
+			<dd class="flex h-[30px] min-w-0 items-center px-2 text-body">
+				<span class="truncate">
+					{item.wordCount
+						? `${readingTime(item.wordCount)} · ${wordCount(item.wordCount)} words`
+						: '—'}
+				</span>
+			</dd>
+
+			<dt class="flex h-[30px] items-center pl-2 text-muted">Progress</dt>
+			<dd class="flex h-[30px] min-w-0 items-center gap-2 px-2 text-body">
+				<span class="h-1 max-w-[120px] min-w-0 flex-1 overflow-hidden rounded-sm bg-soft">
+					<span class="block h-full bg-accent" style:width={`${progress * 100}%`}></span>
+				</span>
+				<span class="shrink-0 tabular-nums" aria-label="Reading progress">{percent}%</span>
+			</dd>
+
+			<dt class="flex h-[30px] items-center pl-2 text-muted">Status</dt>
+			<dd class="flex h-[30px] min-w-0 items-center px-2 text-body">
+				{read ? SEEN_LABEL : NEW_LABEL}
+			</dd>
+
+			<dt class="flex h-[30px] items-center pl-2 text-muted">Extractor</dt>
+			<dd class="flex h-[30px] min-w-0 items-center px-2 text-body">
+				<span class="truncate" title={item.content?.extractor ?? undefined}>
+					{item.content?.extractor ?? '—'}
+				</span>
+			</dd>
+		</dl>
+
+		{#if original}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external original URL -->
+			<a
+				href={item.url}
+				target="_blank"
+				rel="noopener noreferrer external"
+				class="mt-1.5 flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-base text-muted hover:bg-hover hover:text-text"
+			>
+				<Icon name="external" size={14} />
+				<span class="truncate">{withoutScheme(item.url)}</span>
+			</a>
+		{/if}
+
+		{#if item.extractError && item.extractStatus === 'ok'}
+			<p class={[ALERT_CLASS, 'mt-3']} role="alert">{item.extractError}</p>
+		{/if}
+
+		{#if headings.length > 0}
+			<div class="my-4 h-px bg-border"></div>
+			<h2 class="mb-1.5 px-2 section-label">Contents</h2>
+			<ol class="grid gap-0.5">
+				{#each headings as heading (heading.id)}
+					<li>
+						<button
+							type="button"
+							class={[
+								'flex h-7 w-full items-center gap-2.5 rounded-md px-2 text-left text-base',
+								activeHeading === heading.id
+									? 'bg-hover font-medium text-text'
+									: 'text-muted hover:text-text'
+							]}
+							onclick={() => jumpTo(heading.id)}
+						>
+							<span
+								class={[
+									'h-3.5 w-0.5 shrink-0 rounded-full',
+									activeHeading === heading.id ? 'bg-accent' : 'bg-transparent'
+								]}
+								aria-hidden="true"
+							></span>
+							<span class="truncate">{heading.text}</span>
+						</button>
+					</li>
+				{/each}
+			</ol>
+		{/if}
+
+		<div class="mt-3 grid gap-1.5">
+			{#if original}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external original URL -->
+				<a
+					href={item.url}
+					target="_blank"
+					rel="noopener noreferrer external"
+					class={[GHOST_BUTTON_CLASS, 'w-full justify-start']}
+				>
+					<Icon name="external" size={14} />
+					Open original
+					<kbd class="ml-auto">v</kbd>
+				</a>
+			{/if}
+			{#if item.state === 'done'}
+				<button
+					type="button"
+					class={[GHOST_BUTTON_CLASS, 'w-full justify-start']}
+					onclick={() => void moveToInbox()}
+				>
+					<Icon name="inbox" size={14} />
+					{MOVE_TO_INBOX}
+				</button>
+			{/if}
+			<button
+				type="button"
+				class={[GHOST_BUTTON_CLASS, 'w-full justify-start']}
+				onclick={() => void setRead(!read)}
+			>
+				{read ? MARK_NEW : MARK_SEEN}
+				<kbd class="ml-auto">⇧U</kbd>
+			</button>
+			{#if feed}
+				<button
+					type="button"
+					class={[GHOST_BUTTON_CLASS, 'w-full justify-start']}
+					data-testid="unsubscribe"
+					onclick={() => void unsubscribeItem()}
+				>
+					Unsubscribe
+				</button>
+			{/if}
+			{#if hasContent && data.tryHarder && original}
+				<button
+					type="button"
+					class={[GHOST_BUTTON_CLASS, 'w-full justify-start']}
+					disabled={pending}
+					onclick={runTryHarder}
+				>
+					<Icon name="wand" size={14} />
+					{pending ? 'Trying harder…' : 'Try harder'}
+				</button>
+			{/if}
+			<button
+				type="button"
+				class={[DANGER_BUTTON_CLASS, 'w-full justify-start']}
+				data-testid="reader-delete"
+				onclick={() => (deleteOpen = true)}
+			>
+				<Icon name="trash" size={14} />
+				Delete…
+			</button>
+		</div>
+		<div class="mt-4 mb-4 h-px bg-border"></div>
+		<div class="mt-auto flex flex-wrap items-center gap-x-1.5 gap-y-2 px-2 text-sm text-muted">
+			<span>Next</span>
+			<kbd>J</kbd>
+			<span class="ml-2">Info rail</span>
+			<kbd>]</kbd>
+			<span class="ml-2">Back</span>
+			<kbd>Esc</kbd>
+		</div>
+	</div>
+{/snippet}

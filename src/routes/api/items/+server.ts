@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { requireApiUser } from '#lib/server/session.ts';
-import { listItems, parseListView } from '#lib/server/items.ts';
+import { listItems, parseListFilter, parseListView } from '#lib/server/items.ts';
 import { listFeedItems } from '#lib/server/feeds/store.ts';
 import { SaveError, saveArticle } from '#lib/server/save.ts';
 import type { RequestHandler } from './$types';
@@ -12,7 +12,8 @@ export const GET: RequestHandler = ({ url }) => {
 	if (feedId) return json(listFeedItems(user.id, feedId, url.searchParams.get('cursor')));
 
 	const view = parseListView(url.searchParams.get('view'));
-	return json(listItems(user.id, view, url.searchParams.get('cursor')));
+	const filter = parseListFilter(url.searchParams.get('filter'));
+	return json(listItems(user.id, view, url.searchParams.get('cursor'), filter));
 };
 
 /** Saves an article by URL. The save dialog uses the form action; tests and the bookmarklet use this. */

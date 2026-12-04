@@ -40,14 +40,22 @@ const FEEDS: FeedLink[] = [
 	}
 ];
 
-function renderSidebar(collapsed = false, feeds: FeedLink[] = [], onNavigate = vi.fn()) {
+function renderSidebar(
+	collapsed = false,
+	feeds: FeedLink[] = [],
+	feedCounts: Record<string, number> = {},
+	onCollapse: () => void = () => {}
+) {
 	return render(SidebarContent, {
 		feeds,
+		feedCounts,
+		counts: { inbox: 24, saved: 9, done: 2, pinned: 5, all: 40 },
 		collapsed,
-		onCollapse: () => {},
-		onNavigate,
+		onCollapse,
 		onSave: () => {},
 		onAddFeed: () => {},
+		onPalette: () => {},
+		onHelp: () => {},
 		onSignOut: () => {}
 	});
 }
@@ -71,6 +79,34 @@ describe('SidebarContent', () => {
 		expect(lowercase).toHaveLength(0);
 	});
 
+	it('collapses the expanded sidebar from its header', async () => {
+		const onCollapse = vi.fn();
+		const { container } = await renderSidebar(false, [], {}, onCollapse);
+
+		const button = container.querySelector<HTMLButtonElement>(
+			'button[aria-label="Collapse sidebar"]'
+		);
+		expect(button).not.toBeNull();
+		expect(button!.title).toBe('Collapse sidebar ([)');
+
+		button!.click();
+		expect(onCollapse).toHaveBeenCalledOnce();
+	});
+
+	it('shows the view counts, and no count for Done and All', async () => {
+		const { container } = await renderSidebar();
+
+		const nav = container.querySelector('nav[aria-label="Views"]')!;
+		const links = [...nav.querySelectorAll('a')];
+		expect(links.map((link) => link.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'Inbox 24',
+			'Saved 9',
+			'Pinned 5',
+			'Done',
+			'All'
+		]);
+	});
+
 	it('shows no keyboard shortcut hints in the expanded views nav', async () => {
 		const { container } = await renderSidebar();
 
@@ -90,19 +126,19 @@ describe('SidebarContent', () => {
 		const nav = container.querySelector('nav[aria-label="Views"]')!;
 		const links = [...nav.querySelectorAll('a')];
 
-		expect(links.map((link) => link.textContent?.trim())).toEqual([
-			'Inbox',
-			'Saved',
-			'Done',
-			'Pinned',
-			'All'
-		]);
 		expect(links.map((link) => link.getAttribute('href'))).toEqual([
 			'/',
 			'/saved',
-			'/done',
 			'/pinned',
+			'/done',
 			'/all'
+		]);
+		expect(links.map((link) => link.querySelector('span')?.textContent)).toEqual([
+			'Inbox',
+			'Saved',
+			'Pinned',
+			'Done',
+			'All'
 		]);
 	});
 
@@ -117,8 +153,8 @@ describe('SidebarContent', () => {
 		expect(links.map((link) => link.getAttribute('title'))).toEqual([
 			'Inbox',
 			'Saved',
-			'Done',
 			'Pinned',
+			'Done',
 			'All'
 		]);
 	});
@@ -149,23 +185,37 @@ describe('SidebarContent', () => {
 		}
 	});
 
-	it('lists each feed as a plain link, with the email marker and error badge', async () => {
-		const { container } = await renderSidebar(false, [{ ...FEEDS[0], errorCount: 2 }, FEEDS[1]]);
+	it('lists feeds in Feeds and newsletters in Newsletters, with counts and the error dot', async () => {
+		const { container } = await renderSidebar(
+			false,
+			[{ ...FEEDS[0], errorCount: 2, lastError: 'HTTP 500' }, FEEDS[1]],
+			{ 'feed-1': 6, 'feed-2': 1 }
+		);
 
-		const nav = container.querySelector('nav[aria-label="Feeds"]')!;
-		const links = [...nav.querySelectorAll('a')];
+		const feedSection = [...container.querySelectorAll('section')].find((section) =>
+			section.textContent?.includes('Feeds')
+		)!;
+		const letterSection = [...container.querySelectorAll('section')].find((section) =>
+			section.textContent?.includes('Newsletters')
+		)!;
 
-		expect(links.map((link) => link.getAttribute('href'))).toEqual([
-			'/feeds/feed-1',
-			'/feeds/feed-2'
-		]);
-		expect(links[0].textContent).toContain('Example');
-		expect(links[1].textContent).toContain('Letters');
-		expect(links[0].querySelector('[data-testid="feed-error"]')?.textContent?.trim()).toBe('!');
-		expect(links[0].querySelector('svg.lucide-mail')).toBeNull();
-		expect(links[1].querySelector('svg.lucide-mail')).not.toBeNull();
+		const feedLink = feedSection.querySelector('a[href="/feeds/feed-1"]')!;
+		expect(feedLink.textContent).toContain('Example');
+		expect(feedLink.textContent).toContain('6');
+		const dot = feedLink.querySelector('[data-testid="feed-error"]');
+		expect(dot).not.toBeNull();
+		expect(dot?.getAttribute('role')).toBe('img');
+		expect(dot?.getAttribute('aria-label')).toBe('2 errors');
+		expect(dot?.getAttribute('title')).toBe('HTTP 500');
+		expect(feedLink.querySelector('svg.lucide-mail')).toBeNull();
 
-		// The old per-feed overflow menu is gone; the feed row is just the link.
-		expect(nav.querySelectorAll('button')).toHaveLength(0);
+		const letterLink = letterSection.querySelector('a[href="/feeds/feed-2"]')!;
+		expect(letterLink.textContent).toContain('Letters');
+		expect(letterLink.textContent).toContain('1');
+		expect(letterLink.querySelector('svg.lucide-mail')).not.toBeNull();
+
+		// The old per-feed overflow menu is gone; only the section's Add feed button remains.
+		expect(feedSection.querySelectorAll('button')).toHaveLength(1);
+		expect(letterSection.querySelectorAll('button')).toHaveLength(0);
 	});
 });

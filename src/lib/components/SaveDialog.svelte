@@ -2,6 +2,7 @@
 	import { Dialog } from 'bits-ui';
 	import {
 		ALERT_CLASS,
+		DIALOG_CLASS,
 		DIALOG_DESCRIPTION_CLASS,
 		DIALOG_TITLE_CLASS,
 		GHOST_BUTTON_CLASS,
@@ -72,7 +73,10 @@
 		<Dialog.Content
 			tabindex={-1}
 			onkeydown={onContentKeydown}
-			class="fixed top-[18%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
+			class={[
+				DIALOG_CLASS,
+				'fixed top-[18%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 p-5 focus:outline-none'
+			]}
 		>
 			<Dialog.Title class={DIALOG_TITLE_CLASS}>Save article</Dialog.Title>
 			<Dialog.Description class={DIALOG_DESCRIPTION_CLASS}>

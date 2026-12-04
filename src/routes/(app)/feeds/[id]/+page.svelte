@@ -13,8 +13,8 @@
 	);
 </script>
 
-<div class="px-5 pt-5" data-testid="feed-page">
-	<div class="flex items-center gap-3">
+<div class="flex min-h-0 flex-1 flex-col px-5 pt-5" data-testid="feed-page">
+	<div class="flex shrink-0 items-center gap-3">
 		<FeedIcon name={data.feed.title} faviconUrl={data.feed.faviconUrl} size={24} />
 		<div class="min-w-0 flex-1">
 			<h2 class="truncate text-md font-semibold text-text">{data.feed.title}</h2>
@@ -36,8 +36,15 @@
 			</p>
 		</div>
 	{:else}
-		<div class="mt-4">
-			<ItemList items={data.items} nextCursor={data.nextCursor} view="all" feedId={data.feed.id} />
+		<div class="mt-4 min-h-0 flex-1">
+			<ItemList
+				items={data.items}
+				nextCursor={data.nextCursor}
+				view="all"
+				feedId={data.feed.id}
+				showHeader={false}
+				timezone={data.settings.timezone}
+			/>
 		</div>
 	{/if}
 </div>

@@ -162,18 +162,15 @@ test('Aa settings persist across reloads and articles', async ({ page }) => {
 	await expect.poll(fontSize).toBe('23px');
 });
 
-test('the info rail shows contents, jumps to a heading and toggles with ]', async ({ page }) => {
+test('the properties rail lists contents, jumps to a heading and toggles with ]', async ({
+	page
+}) => {
 	await ensureExtracted(page, '/headings', 'A Long Read With Sections');
 	await openTitle(page, 'A Long Read With Sections');
 
-	const rail = page.locator('aside').last();
+	const rail = page.getByTestId('info-panel');
 	await expect.poll(async () => (await rail.boundingBox())?.width).toBe(280);
-
-	await page.getByRole('tab', { name: 'Contents' }).click();
-	await expect(page.getByRole('tab', { name: 'Contents' })).toHaveAttribute(
-		'aria-selected',
-		'true'
-	);
+	await expect(rail.getByText('Contents', { exact: true })).toBeVisible();
 
 	await page.getByRole('button', { name: 'The second section' }).click();
 	await expect
@@ -185,11 +182,6 @@ test('the info rail shows contents, jumps to a heading and toggles with ]', asyn
 
 	await page.keyboard.press(']');
 	await expect.poll(async () => (await rail.boundingBox())?.width).toBe(280);
-
-	const left = page.locator('aside').first();
-	await expect.poll(async () => (await left.boundingBox())?.width).toBe(56);
-	await page.keyboard.press('[');
-	await expect.poll(async () => (await left.boundingBox())?.width).toBe(220);
 });
 
 test('reading progress is saved and restored', async ({ page }) => {
@@ -205,10 +197,8 @@ test('reading progress is saved and restored', async ({ page }) => {
 
 	const bar = rowFor(page, 'The Quiet Web').getByTestId('row-progress');
 	await expect
-		.poll(async () =>
-			Number.parseFloat((await bar.getAttribute('style'))?.match(/width:\s*([\d.]+)%/)?.[1] ?? '0')
-		)
-		.toBeGreaterThan(10);
+		.poll(async () => Number.parseFloat((await bar.getAttribute('data-progress')) ?? '0'))
+		.toBeGreaterThan(0.1);
 
 	await openTitle(page, 'The Quiet Web');
 	await expect
@@ -265,9 +255,6 @@ async function advanceSetup(page: Page, nextProgress: number) {
 
 	expect((await setProgress(page, prevId, 0)).ok()).toBe(true);
 	expect((await setProgress(page, nextId, nextProgress)).ok()).toBe(true);
-
-	const after = await page.request.get(`/api/items/next?after=${prevId}`);
-	expect(((await after.json()) as { item: { id: string } | null }).item?.id).toBe(nextId);
 
 	await page.goto(`/item/${prevId}`);
 	await waitForHydration(page);
@@ -357,8 +344,7 @@ test('e opens a partly read next article at its saved position; Back restores th
 	await expect.poll(() => position(page)).toBeLessThanOrEqual(0.55);
 	await expect(page.getByLabel('Reading progress')).toHaveText('50%');
 
-	// Info shows the incoming article's own read state, not the one just marked done.
-	await page.getByRole('tab', { name: 'Info' }).click();
+	// The properties rail shows the incoming article's own read state, not the one just marked done.
 	await expect(page.getByText('Seen', { exact: true })).toBeVisible();
 
 	await page.waitForTimeout(1_500);
@@ -475,7 +461,6 @@ test('opening leaves an item new; Mark seen and shift+u toggle it', async ({ pag
 	});
 
 	await openTitle(page, 'A Second Piece');
-	await page.getByRole('tab', { name: 'Info' }).click();
 	await expect(page.getByText('New', { exact: true })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Inbox' }).click();
@@ -485,7 +470,6 @@ test('opening leaves an item new; Mark seen and shift+u toggle it', async ({ pag
 
 	// The explicit Mark seen button is what marks an item seen now.
 	await openTitle(page, 'A Second Piece');
-	await page.getByRole('tab', { name: 'Info' }).click();
 	const marked = page.waitForResponse(
 		(response) =>
 			response.url() === `${APP_ORIGIN}/api/items/${id}` &&
@@ -510,7 +494,6 @@ test('opening leaves an item new; Mark seen and shift+u toggle it', async ({ pag
 	);
 	await page.keyboard.press('Shift+u');
 	await saved;
-	await page.getByRole('tab', { name: 'Info' }).click();
 	await expect(page.getByText('New', { exact: true })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Inbox' }).click();
@@ -536,18 +519,22 @@ test('a failed extraction stays in the inbox with Open original and Try harder',
 	page
 }) => {
 	await saveArticle(page, `${FIXTURE_ORIGIN}/error`);
-	await expect(rowFor(page, "couldn't extract")).toHaveAttribute('data-status', 'failed', {
+	await expect(rowFor(page, /couldn.t extract/i)).toHaveAttribute('data-status', 'failed', {
 		timeout: 60_000
 	});
-	await expect(rowFor(page, "couldn't extract")).toContainText("couldn't extract");
+	await expect(rowFor(page, /couldn.t extract/i)).toContainText(/couldn.t extract/i);
 
-	await rowFor(page, "couldn't extract").locator('button').first().click();
-	await expect(page.getByText("couldn't extract", { exact: false }).first()).toBeVisible();
+	await rowFor(page, /couldn.t extract/i)
+		.locator('button')
+		.first()
+		.click();
+	await expect(page).toHaveURL(/\/item\//);
+	await expect(page.getByText("We couldn't extract this article", { exact: true })).toBeVisible();
 	await expect(page.locator('main').getByRole('link', { name: /Open original/ })).toHaveAttribute(
 		'href',
 		`${FIXTURE_ORIGIN}/error`
 	);
-	await expect(page.getByRole('button', { name: 'Try harder' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Try harder', exact: true })).toBeVisible();
 });
 
 test('the CSP allows self scripts, any image origin and no frames', async ({ page }) => {

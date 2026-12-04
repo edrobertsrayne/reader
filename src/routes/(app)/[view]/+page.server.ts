@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { listItems, type ListView } from '#lib/server/items.ts';
+import { countListItems, listItems, parseListFilter, type ListView } from '#lib/server/items.ts';
 import { requireUser } from '#lib/server/session.ts';
 import type { PageServerLoad } from './$types';
 
@@ -10,5 +10,12 @@ export const load: PageServerLoad = ({ params, url }) => {
 
 	const user = requireUser();
 	const view = params.view as ListView;
-	return { view, ...listItems(user.id, view, url.searchParams.get('cursor')) };
+	const filter = parseListFilter(url.searchParams.get('filter'));
+
+	return {
+		view,
+		filter,
+		counts: countListItems(user.id, { view }),
+		...listItems(user.id, view, url.searchParams.get('cursor'), filter)
+	};
 };

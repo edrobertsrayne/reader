@@ -92,14 +92,15 @@ describe('InboxRow title weight', () => {
 		expect(title.classList.contains('font-semibold')).toBe(false);
 	});
 
-	it('keeps the title size and colour the same in both read states', async () => {
+	it('keeps the title size the same and dims a seen title to the body colour', async () => {
 		const unread = await renderRow(makeItem({ readAt: null }));
 		const read = await renderRow(makeItem({ readAt: new Date('2026-01-02T00:00:00Z') }));
 
 		for (const { title } of [unread, read]) {
 			expect(title.classList.contains('text-md')).toBe(true);
-			expect(title.classList.contains('text-text')).toBe(true);
 		}
+		expect(unread.title.classList.contains('text-text')).toBe(true);
+		expect(read.title.classList.contains('text-body')).toBe(true);
 	});
 });
 
@@ -140,5 +141,57 @@ describe('InboxRow delete action', () => {
 
 		expect(ondelete).toHaveBeenCalledTimes(1);
 		expect(ondone).toHaveBeenCalledTimes(0);
+	});
+});
+
+describe('InboxRow swipe action', () => {
+	function rowProps(item: Item) {
+		return {
+			item,
+			selected: false,
+			bulkMode: false,
+			bulkSelected: false,
+			onselect: noop,
+			onopen: noop,
+			ondone: vi.fn(),
+			onpin: noop,
+			oninbox: vi.fn(),
+			onsnooze: noop
+		};
+	}
+
+	function swipeButton(container: HTMLElement): HTMLButtonElement {
+		const button = container.querySelector('li > button[tabindex="-1"]');
+		if (!(button instanceof HTMLButtonElement)) {
+			throw new Error('InboxRow did not render its revealed swipe button');
+		}
+		return button;
+	}
+
+	it('offers and performs Move to inbox on a done row', async () => {
+		const props = rowProps(makeItem({ state: 'done' }));
+		const { container } = await render(InboxRow, props);
+
+		const button = swipeButton(container);
+		expect(button.getAttribute('aria-label')).toBe('Move to inbox');
+		expect(button.textContent).toContain('Move to inbox');
+
+		button.click();
+
+		expect(props.oninbox).toHaveBeenCalledTimes(1);
+		expect(props.ondone).toHaveBeenCalledTimes(0);
+	});
+
+	it('marks an inbox row done from the revealed button', async () => {
+		const props = rowProps(makeItem());
+		const { container } = await render(InboxRow, props);
+
+		const button = swipeButton(container);
+		expect(button.getAttribute('aria-label')).toBe('Done');
+
+		button.click();
+
+		expect(props.ondone).toHaveBeenCalledTimes(1);
+		expect(props.oninbox).toHaveBeenCalledTimes(0);
 	});
 });

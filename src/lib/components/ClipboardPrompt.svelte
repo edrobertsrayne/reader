@@ -5,6 +5,7 @@
 	import { toast } from 'svelte-sonner';
 	import {
 		ALERT_CLASS,
+		DIALOG_CLASS,
 		DIALOG_DESCRIPTION_CLASS,
 		DIALOG_TITLE_CLASS,
 		GHOST_BUTTON_CLASS,
@@ -235,7 +236,10 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
 		<Dialog.Content
-			class="fixed top-[18%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
+			class={[
+				DIALOG_CLASS,
+				'fixed top-[18%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 p-5 focus:outline-none'
+			]}
 			onOpenAutoFocus={(event: Event) => {
 				event.preventDefault();
 				focusAction();

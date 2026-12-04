@@ -67,7 +67,7 @@ test('clicking the bookmarklet again reports Already saved', async ({ page }) =>
 	});
 
 	await rowFor(page, 'A Bookmarked Page').locator('button').first().click();
-	await expect(page.getByRole('button', { name: 'Try harder' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Try harder', exact: true })).toBeVisible();
 });
 
 test('a signed-out popup shows the login form and finishes the save', async ({ page, browser }) => {
@@ -143,7 +143,6 @@ test('Try harder recovers a JavaScript-rendered article', async ({ page }) => {
 		{ timeout: 60_000 }
 	);
 
-	await page.getByRole('tab', { name: 'Info' }).click();
 	await expect(page.getByText(/playwright@/)).toBeVisible();
 
 	await page.goto('/');

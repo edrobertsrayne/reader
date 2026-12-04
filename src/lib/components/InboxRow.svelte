@@ -47,15 +47,139 @@
 
 	const source = $derived(item.sourceName || item.siteName || hostname(item.url));
 	const progress = $derived(Math.min(1, Math.max(0, item.progress)));
-	const actionClass =
-		'grid size-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-text focus:outline-none';
+	const percent = $derived(Math.round(progress * 100));
 	let menuOpen = $state(false);
+	const actionsVisible = $derived(selected || menuOpen);
+	const textAction =
+		'flex h-[26px] shrink-0 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-body hover:bg-hover hover:text-text focus:outline-none';
+	const iconAction =
+		'grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none';
+
+	let swiped = $state(false);
+	let dragX = $state(0);
+	let dragging = $state(false);
+	let horizontal = $state(false);
+	let startX = 0;
+	let startY = 0;
+	let startOffset = 0;
+	let suppressClick = false;
+
+	function stateLabel(): string {
+		if (item.extractStatus === 'failed') return "Couldn't extract";
+		if (item.extractStatus === 'pending') return 'Extracting';
+		if (item.state === 'done') return 'Done';
+		if (item.state === 'snoozed') return 'Snoozed';
+		return progress > 0 ? `${percent}% read` : 'Not started';
+	}
+
+	function rowTime(value: Date | string): string {
+		const at = value instanceof Date ? value : new Date(value);
+		const now = new Date();
+		if (
+			at.getFullYear() === now.getFullYear() &&
+			at.getMonth() === now.getMonth() &&
+			at.getDate() === now.getDate()
+		) {
+			return relativeTime(at);
+		}
+		return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(at);
+	}
+
+	function activate() {
+		if (bulkMode) {
+			onselect();
+			return;
+		}
+		if (suppressClick) {
+			suppressClick = false;
+			return;
+		}
+		if (swiped) {
+			swiped = false;
+			return;
+		}
+		onselect();
+		onopen();
+	}
+
+	function pointerDown(event: PointerEvent) {
+		if (bulkMode || event.pointerType === 'mouse') return;
+		if (event.button !== 0) return;
+		// The revealed Done button only exists below md, so don't start a gesture whose action is hidden.
+		if (window.matchMedia('(min-width: 768px)').matches) return;
+
+		startX = event.clientX;
+		startY = event.clientY;
+		startOffset = swiped ? -104 : 0;
+		dragging = true;
+		horizontal = false;
+	}
+
+	function capturePointer(event: PointerEvent) {
+		try {
+			(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		} catch {
+			// Synthetic pointers have no active capture; the gesture still works without it.
+		}
+	}
+
+	function releasePointer(event: PointerEvent) {
+		const target = event.currentTarget as HTMLElement | null;
+		if (!target?.hasPointerCapture(event.pointerId)) return;
+		target.releasePointerCapture(event.pointerId);
+	}
+
+	function pointerMove(event: PointerEvent) {
+		if (!dragging || event.pointerType === 'mouse') return;
+
+		const dx = event.clientX - startX;
+		const dy = event.clientY - startY;
+
+		if (!horizontal) {
+			if (Math.abs(dx) < 8) return;
+			// A mostly vertical gesture belongs to the list's scroll, not the row.
+			if (Math.abs(dx) <= Math.abs(dy) * 1.2) {
+				dragging = false;
+				dragX = 0;
+				return;
+			}
+			horizontal = true;
+			suppressClick = true;
+			// Capture only now: once captured, Chrome dispatches the following click to the row,
+			// which would swallow every tap if capture were taken on pointerdown.
+			capturePointer(event);
+		}
+
+		dragX = Math.min(0, Math.max(-120, startOffset + dx));
+	}
+
+	function pointerUp(event: PointerEvent) {
+		releasePointer(event);
+		if (!dragging) return;
+		dragging = false;
+		if (!horizontal) {
+			dragX = 0;
+			return;
+		}
+
+		swiped = dragX <= -52;
+		dragX = 0;
+		suppressClick = true;
+		// Let the click that follows pointerup finish before normal taps are accepted again.
+		setTimeout(() => (suppressClick = false), 0);
+	}
+
+	function completeSwipe() {
+		swiped = false;
+		if (item.state === 'done') oninbox();
+		else ondone();
+	}
 </script>
 
 <li
 	class={[
-		'group relative border-b border-border',
-		bulkSelected ? 'bg-sel' : selected ? 'bg-sel' : 'hover:bg-hover'
+		'group relative overflow-hidden border-b border-soft bg-bg',
+		bulkSelected || selected ? 'bg-sel' : ''
 	]}
 	data-item-id={item.id}
 	data-status={item.extractStatus}
@@ -64,219 +188,353 @@
 	data-read={item.readAt ? 'true' : 'false'}
 	data-testid="inbox-row"
 >
-	{#if selected && !bulkMode}
-		<span class="absolute inset-y-0 left-0 w-[3px] rounded-r-sm bg-accent" aria-hidden="true"
-		></span>
-	{/if}
-
-	<button
-		type="button"
-		class="flex w-full items-center gap-4 py-3 pr-5 pl-5 text-left group-hover:pr-20 focus:outline-none max-md:pr-36"
-		onclick={() => {
-			onselect();
-			if (!bulkMode) onopen();
+	<div
+		role="group"
+		class={[
+			'relative z-10 flex touch-pan-y items-center gap-2.5 px-[18px] py-3 md:min-h-16 md:px-5 md:py-2.5 lg:h-10 lg:min-h-0 lg:gap-2.5 lg:px-4 lg:py-0',
+			bulkSelected ? 'bg-sel' : selected ? 'bg-sel' : 'bg-bg group-hover:bg-hover'
+		]}
+		style:transform={dragX !== 0
+			? `translateX(${dragX}px)`
+			: swiped
+				? 'translateX(-104px)'
+				: undefined}
+		class:transition-transform={!dragging}
+		onpointerdown={pointerDown}
+		onpointermove={pointerMove}
+		onpointerup={pointerUp}
+		onpointercancel={(event) => {
+			releasePointer(event);
+			dragging = false;
+			horizontal = false;
+			// A cancelled pointer produces no click, so don't swallow the next tap.
+			suppressClick = false;
+			dragX = 0;
 		}}
-		aria-current={selected ? 'true' : undefined}
-		aria-pressed={bulkMode ? bulkSelected : undefined}
 	>
 		{#if bulkMode}
 			<span
 				class={[
-					'grid size-4 shrink-0 place-items-center rounded-sm border',
+					'grid size-4 shrink-0 place-items-center rounded-sm border md:size-5',
 					bulkSelected ? 'border-accent bg-accent text-bg' : 'border-border bg-bg text-transparent'
 				]}
 				aria-hidden="true"
 			>
-				<Icon name="check" size={11} />
+				<Icon name="check" size={12} />
 			</span>
 		{/if}
 
-		<div class="min-w-0 flex-1">
-			<div class="flex items-center gap-2 text-sm text-muted">
+		{#if !bulkMode}
+			<span
+				class="absolute top-[22px] left-1.5 size-[5px] rounded-full lg:top-1/2 lg:-translate-y-1/2"
+				class:bg-accent={!item.readAt}
+				class:bg-transparent={item.readAt}
+				aria-hidden="true"
+			></span>
+
+			<svg
+				role="img"
+				aria-label={stateLabel()}
+				width="14"
+				height="14"
+				viewBox="0 0 14 14"
+				class="mt-0.5 shrink-0 self-start md:mt-1 lg:mt-0 lg:self-center"
+			>
+				{#if item.extractStatus === 'failed'}
+					<circle cx="7" cy="7" r="7" class="fill-danger" />
+					<path d="M7 3.4v4.3" class="stroke-bg" stroke-width="1.5" stroke-linecap="round" />
+					<circle cx="7" cy="10.6" r="0.9" class="fill-bg" />
+				{:else if item.state === 'done'}
+					<circle cx="7" cy="7" r="7" class="fill-success" />
+					<path
+						d="M4 7.2l2 2 4-4.2"
+						fill="none"
+						class="stroke-bg"
+						stroke-width="1.6"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				{:else if item.state === 'snoozed'}
+					<circle cx="7" cy="7" r="7" class="fill-warning" />
+					<path
+						d="M7 3.8v3.5l2.2 1.4"
+						fill="none"
+						class="stroke-bg"
+						stroke-width="1.4"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				{:else}
+					<circle
+						cx="7"
+						cy="7"
+						r="6"
+						fill="none"
+						class={progress > 0 ? 'stroke-accent' : 'stroke-faint'}
+						stroke-width="1.5"
+						stroke-dasharray={item.extractStatus === 'pending' ? '2 2.2' : 'none'}
+					/>
+					{#if progress > 0}
+						<circle
+							cx="7"
+							cy="7"
+							r="2.5"
+							fill="none"
+							class="stroke-accent"
+							stroke-width="5"
+							stroke-dasharray={`${(progress * 15.71).toFixed(2)} 15.71`}
+							transform="rotate(-90 7 7)"
+							data-testid="row-progress"
+							data-progress={progress}
+						/>
+					{/if}
+				{/if}
+			</svg>
+		{/if}
+
+		<button
+			type="button"
+			class="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left focus:outline-none lg:flex-row lg:items-center lg:gap-2.5"
+			onclick={activate}
+			aria-current={selected ? 'true' : undefined}
+			aria-pressed={bulkMode ? bulkSelected : undefined}
+		>
+			<span
+				class={[
+					'line-clamp-2 max-w-full text-md leading-[1.3] md:line-clamp-1 lg:max-w-[52%] lg:shrink-0 lg:truncate',
+					item.readAt ? 'font-normal text-body' : 'font-semibold text-text'
+				]}
+			>
+				{#if titleHtml !== undefined}
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
+					{@html titleHtml}
+				{:else}
+					{item.title || hostname(item.url)}
+				{/if}
+			</span>
+
+			{#if item.extractStatus === 'failed'}
+				<span
+					class="max-w-full truncate text-base text-danger md:hidden lg:block lg:min-w-0 lg:flex-1"
+				>
+					Couldn't extract — open the original or try harder
+				</span>
+			{:else if item.excerpt}
+				<span
+					class="max-w-full truncate text-base text-muted md:hidden lg:block lg:min-w-0 lg:flex-1"
+				>
+					{item.excerpt}
+				</span>
+			{/if}
+
+			{#if snippetHtml}
+				<span class="truncate text-base text-faint" data-testid="search-snippet">
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
+					{@html snippetHtml}
+				</span>
+			{/if}
+
+			<span class="mt-0.5 flex w-full min-w-0 items-center gap-1.5 text-sm text-muted lg:hidden">
 				<FeedIcon
 					name={source}
 					faviconUrl={item.sourceName ? `/api/items/${item.id}/favicon` : null}
-					size={16}
+					size={14}
 				/>
-				<span class="truncate font-medium text-body">{source}</span>
-				<span class="shrink-0">· {relativeTime(item.enteredInboxAt)}</span>
-				{#if item.state === 'done' && item.doneReason === 'auto'}
-					<span class="shrink-0 text-faint" data-testid="auto-done">auto-done</span>
-				{/if}
-				{#if showState}
-					<span class={[BADGE_CLASS, 'text-muted']} data-testid="row-state">
-						{item.state === 'inbox' ? 'Inbox' : item.state === 'snoozed' ? 'Snoozed' : 'Done'}
+				<span class="min-w-0 shrink truncate">{source}</span>
+				{#if item.extractStatus === 'failed'}
+					<span class="hidden shrink-0 text-danger md:inline">
+						·&nbsp;Couldn't extract — open the original or try harder
 					</span>
-					{#if item.pinned}
-						<span class={[BADGE_CLASS, 'text-accent']} data-testid="row-pinned"> Pinned </span>
-					{/if}
-				{:else if item.pinned}
-					<Icon name="pin" size={11} class="shrink-0 text-accent" />
+				{:else if item.excerpt}
+					<span class="hidden min-w-0 flex-1 truncate md:block">
+						<span class="text-muted">·</span>&nbsp;{item.excerpt}
+					</span>
 				{/if}
-			</div>
-
-			<div class="mt-0.5 truncate">
-				<span class={['text-md text-text', item.readAt ? 'font-normal' : 'font-semibold']}>
-					{#if titleHtml !== undefined}
-						<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
-						{@html titleHtml}
+				<span class="shrink-0">·</span>
+				<span class="shrink-0">
+					{#if item.extractStatus === 'pending'}
+						Extracting…
+					{:else if item.extractStatus === 'failed'}
+						—
 					{:else}
-						{item.title || hostname(item.url)}
+						{readingTime(item.wordCount)}
 					{/if}
 				</span>
-				{#if snippetHtml === undefined}
-					{#if item.extractStatus === 'failed'}
-						<span class="text-base text-danger"> — couldn't extract</span>
-					{:else if item.excerpt}
-						<span class="text-base text-faint"> — {item.excerpt}</span>
-					{/if}
-				{:else if item.extractStatus === 'failed'}
-					<span class="text-base text-danger"> — couldn't extract</span>
-				{/if}
-			</div>
-
-			{#if snippetHtml}
-				<div class="mt-0.5 truncate text-base text-faint" data-testid="search-snippet">
-					<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
-					{@html snippetHtml}
-				</div>
-			{/if}
-		</div>
+				<span class="flex-1"></span>
+				<span class="shrink-0">{rowTime(item.enteredInboxAt)}</span>
+			</span>
+		</button>
 
 		<div
-			class="flex w-16 shrink-0 flex-col items-end gap-1 text-sm text-faint group-hover:invisible"
+			class={[
+				'hidden shrink-0 items-center gap-1.5 lg:flex',
+				selected || menuOpen ? 'invisible' : 'group-focus-within:invisible group-hover:invisible'
+			]}
 		>
-			{#if item.extractStatus === 'pending'}
-				<span class="truncate">Extracting…</span>
-			{:else if item.extractStatus === 'failed'}
-				<span>—</span>
-			{:else}
-				<span>{readingTime(item.wordCount)}</span>
+			{#if showState}
+				<span class={[BADGE_CLASS, 'text-muted']} data-testid="row-state">
+					{item.state === 'inbox' ? 'Inbox' : item.state === 'snoozed' ? 'Snoozed' : 'Done'}
+				</span>
+				{#if item.pinned}
+					<span class={[BADGE_CLASS, 'text-accent']} data-testid="row-pinned">Pinned</span>
+				{/if}
 			{/if}
-			<span class="h-1 w-full overflow-hidden rounded-sm bg-border" aria-hidden="true">
-				<span
-					class="block h-full rounded-sm bg-accent"
-					style:width={`${progress * 100}%`}
-					data-testid="row-progress"
-				></span>
+			<span
+				class="flex h-[22px] max-w-[180px] shrink-0 items-center gap-1.5 rounded-full border border-border px-2 text-sm text-body"
+			>
+				<FeedIcon
+					name={source}
+					faviconUrl={item.sourceName ? `/api/items/${item.id}/favicon` : null}
+					size={14}
+				/>
+				<span class="truncate">{source}</span>
+			</span>
+			<span class="w-12 shrink-0 text-right text-sm text-muted tabular-nums">
+				{#if item.extractStatus === 'pending'}
+					Extracting…
+				{:else if item.extractStatus === 'failed'}
+					—
+				{:else}
+					{readingTime(item.wordCount)}
+				{/if}
+			</span>
+			{#if item.state === 'done' && item.doneReason === 'auto'}
+				<span class="shrink-0 text-sm text-faint" data-testid="auto-done">auto-done</span>
+			{/if}
+			<span class="w-[52px] shrink-0 text-right text-sm text-muted">
+				{rowTime(item.enteredInboxAt)}
 			</span>
 		</div>
 
-		{#if item.leadImageUrl}
-			<img
-				src={item.leadImageUrl}
-				alt=""
-				loading="lazy"
-				decoding="async"
-				referrerpolicy="no-referrer"
-				class="hidden h-12 w-[72px] shrink-0 rounded-sm object-cover md:block"
-			/>
-		{/if}
-	</button>
-
-	<div
-		class={[
-			'absolute top-1/2 right-4 -translate-y-1/2 items-center gap-0.5 rounded-full border border-border bg-bg p-0.5 shadow-sm',
-			menuOpen ? 'flex' : 'hidden group-focus-within:flex group-hover:flex max-md:flex'
-		]}
-	>
-		{#if item.state === 'done'}
-			<button
-				type="button"
-				class={actionClass}
-				aria-label="Move to inbox"
-				title="Move to inbox"
-				data-triage="inbox"
-				onclick={oninbox}
+		{#if !bulkMode}
+			<div
+				class={[
+					'absolute top-1/2 right-3 hidden -translate-y-1/2 items-center gap-0.5 lg:flex',
+					actionsVisible
+						? 'opacity-100'
+						: 'pointer-events-none opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100'
+				]}
 			>
-				<Icon name="inbox" size={16} />
-			</button>
-		{:else}
-			<button
-				type="button"
-				class={actionClass}
-				aria-label="Mark done"
-				title="Done (e)"
-				data-triage="done"
-				onclick={ondone}
-			>
-				<Icon name="check" size={16} />
-			</button>
-		{/if}
+				{#if item.state === 'done'}
+					<button
+						type="button"
+						class={textAction}
+						aria-label="Move to inbox"
+						title="Move to inbox"
+						data-triage="inbox"
+						onclick={oninbox}
+					>
+						Inbox
+					</button>
+				{:else}
+					<button
+						type="button"
+						class={textAction}
+						aria-label="Mark done"
+						title="Done (e)"
+						data-triage="done"
+						onclick={ondone}
+					>
+						Done
+						<kbd>E</kbd>
+					</button>
+				{/if}
 
-		<SnoozeMenu
-			id={`snooze-${item.id}`}
-			onselect={onsnooze}
-			onOpenChange={(next: boolean) => (menuOpen = next)}
-			class={actionClass}
-			ariaLabel="Snooze"
-			title="Snooze (b)"
-		>
-			<Icon name="clock" size={16} />
-		</SnoozeMenu>
+				<SnoozeMenu
+					id={`snooze-${item.id}`}
+					onselect={onsnooze}
+					onOpenChange={(next: boolean) => (menuOpen = next)}
+					class={textAction}
+					ariaLabel="Snooze"
+					itemTitle={item.title || hostname(item.url)}
+					sourceName={source}
+					title="Snooze (b)"
+				>
+					Snooze
+					<kbd>B</kbd>
+				</SnoozeMenu>
 
-		<button
-			type="button"
-			class={[actionClass, item.pinned && 'text-accent']}
-			aria-label={item.pinned ? 'Unpin' : 'Pin'}
-			aria-pressed={item.pinned}
-			title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
-			data-triage="pin"
-			onclick={onpin}
-		>
-			<Icon name="pin" size={16} />
-		</button>
+				<button
+					type="button"
+					class={[textAction, item.pinned && 'text-accent']}
+					aria-label={item.pinned ? 'Unpin' : 'Pin'}
+					aria-pressed={item.pinned}
+					title={item.pinned ? 'Unpin (p)' : 'Pin (p)'}
+					data-triage="pin"
+					onclick={onpin}
+				>
+					{item.pinned ? 'Unpin' : 'Pin'}
+					<kbd>P</kbd>
+				</button>
 
-		{#if onbulkstart}
-			<button
-				type="button"
-				class={actionClass}
-				aria-label="Select"
-				title="Select (x)"
-				data-triage="select"
-				onclick={onbulkstart}
-			>
-				<Icon name="select" size={16} />
-			</button>
-		{/if}
+				<button
+					type="button"
+					class={textAction}
+					aria-label="Open"
+					title="Open (o)"
+					onclick={() => {
+						onselect();
+						onopen();
+					}}
+				>
+					Open
+					<kbd>↵</kbd>
+				</button>
 
-		{#if ondelete}
-			<button
-				type="button"
-				class={actionClass}
-				aria-label="Delete"
-				title="Delete…"
-				data-triage="delete"
-				onclick={ondelete}
-			>
-				<Icon name="trash" size={16} />
-			</button>
-		{/if}
+				{#if onbulkstart}
+					<button
+						type="button"
+						class={iconAction}
+						aria-label="Select"
+						title="Select (x)"
+						data-triage="select"
+						onclick={onbulkstart}
+					>
+						<Icon name="select" size={14} />
+					</button>
+				{/if}
 
-		<button
-			type="button"
-			class={[actionClass, 'max-md:hidden']}
-			aria-label="Open"
-			title="Open (o)"
-			onclick={() => {
-				onselect();
-				onopen();
-			}}
-		>
-			<Icon name="arrow-right" size={16} />
-		</button>
+				{#if ondelete}
+					<button
+						type="button"
+						class={iconAction}
+						aria-label="Delete"
+						title="Delete…"
+						data-triage="delete"
+						onclick={ondelete}
+					>
+						<Icon name="trash" size={14} />
+					</button>
+				{/if}
 
-		{#if hasOriginal(item.url)}
-			<a
-				href={item.url}
-				target="_blank"
-				rel="noopener noreferrer external"
-				class={[actionClass, 'max-md:hidden']}
-				aria-label="Open original"
-				title="Open original (v)"
-			>
-				<Icon name="external" size={16} />
-			</a>
+				{#if hasOriginal(item.url)}
+					<a
+						href={item.url}
+						target="_blank"
+						rel="noopener noreferrer external"
+						class={iconAction}
+						aria-label="Open original"
+						title="Open original (v)"
+					>
+						<Icon name="external" size={14} />
+					</a>
+				{/if}
+			</div>
 		{/if}
 	</div>
+
+	{#if !bulkMode}
+		<button
+			type="button"
+			class="absolute inset-y-0 right-0 z-0 flex w-[104px] flex-col items-center justify-center gap-1 bg-success text-bg md:hidden"
+			aria-label={item.state === 'done' ? 'Move to inbox' : 'Done'}
+			tabindex="-1"
+			onclick={completeSwipe}
+		>
+			<Icon name={item.state === 'done' ? 'inbox' : 'check'} size={22} />
+			<span class="px-1 text-center text-sm font-semibold">
+				{item.state === 'done' ? 'Move to inbox' : 'Done'}
+			</span>
+		</button>
+	{/if}
 </li>

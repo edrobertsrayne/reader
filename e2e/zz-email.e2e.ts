@@ -63,7 +63,7 @@ test('a mailed newsletter lands in the inbox and reads without an original link'
 	).toHaveCount(1);
 	await expect(row.getByRole('link', { name: 'Open original' })).toHaveCount(0);
 
-	await expect(page.getByRole('navigation', { name: 'Feeds' })).toContainText(
+	await expect(page.getByRole('region', { name: 'Newsletters' })).toContainText(
 		'The Weekly Dispatch'
 	);
 

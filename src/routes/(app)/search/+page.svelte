@@ -120,6 +120,7 @@
 </svelte:head>
 
 <div class="px-5 pt-4">
+	<h1 class="mb-3 text-lg font-semibold tracking-tight">Search</h1>
 	<label for="search-input" class="sr-only">Search</label>
 	<div
 		class="flex h-10 items-center gap-2 rounded-lg border border-border bg-bg px-3 focus-within:border-accent"

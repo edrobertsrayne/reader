@@ -11,6 +11,12 @@
 	let { name, faviconUrl = null, size = 16, class: className = '' }: Props = $props();
 
 	let failedUrl = $state<string | null>(null);
+	let img = $state<HTMLImageElement | null>(null);
+
+	// A load can fail before hydration attaches `onerror`; catch that case once the DOM is live.
+	$effect(() => {
+		if (img && img.complete && img.naturalWidth === 0) failedUrl = faviconUrl;
+	});
 	const paletteSize = 6;
 	const tone = $derived(
 		[...name].reduce((total, character) => (total * 31 + character.charCodeAt(0)) % paletteSize, 5)
@@ -19,6 +25,7 @@
 
 {#if faviconUrl && failedUrl !== faviconUrl}
 	<img
+		bind:this={img}
 		src={faviconUrl}
 		alt=""
 		width={size}
@@ -32,7 +39,7 @@
 	/>
 {:else}
 	<span
-		class={['grid shrink-0 place-items-center rounded-sm font-bold text-bg', className]}
+		class={['grid shrink-0 place-items-center rounded-sm font-bold text-feed-icon-fg', className]}
 		style:width={`${size}px`}
 		style:height={`${size}px`}
 		style:background-color={`var(--feed-icon-${tone})`}
