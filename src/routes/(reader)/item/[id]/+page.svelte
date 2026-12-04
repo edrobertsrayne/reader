@@ -210,7 +210,7 @@
 	}
 
 	function toggleInfo() {
-		if (isPhone) {
+		if (isPhone || isSplit) {
 			infoSheetOpen = !infoSheetOpen;
 			return;
 		}
@@ -218,9 +218,9 @@
 		void saveSettings({ infoOpen });
 	}
 
-	/** Closes whichever properties UI is showing: the phone sheet or the split overlay. */
+	/** Closes the transient properties sheet; the docked rail is the only part of this that persists. */
 	function closeInfo() {
-		if (isPhone) {
+		if (isPhone || isSplit) {
 			infoSheetOpen = false;
 			return;
 		}
@@ -657,7 +657,7 @@
 						type="button"
 						class={ICON_BUTTON_CLASS}
 						aria-label="Toggle info panel"
-						aria-pressed={infoOpen}
+						aria-pressed={isSplit ? infoSheetOpen : infoOpen}
 						title="Info panel (])"
 						onclick={toggleInfo}
 					>
@@ -992,7 +992,7 @@
 			</aside>
 		{/if}
 
-		{#if (isPhone && infoSheetOpen) || (isSplit && infoOpen)}
+		{#if (isPhone || isSplit) && infoSheetOpen}
 			<button
 				type="button"
 				class="fixed inset-0 z-40 bg-overlay"
