@@ -40,3 +40,17 @@ Guidance for agents working in this repo. Read `README.md` first for the product
 
 - Commit with the eval `commit` namespace when others may be editing the worktree. Do not `git add -A` or `git commit -a`.
 - Keep prototypes off main.
+
+## Pull requests
+
+Attach screenshots with the `gh` CLI's `--attach` flag. Do not commit images, and do not push them to a side branch, to make them render. Run `gh` from inside the repo checkout (it needs the git remote), even when the body file and images live in `/tmp`; absolute paths work.
+
+- Write the body as Markdown that references the local files, with alt text: `![Inbox, dark](./inbox-dark.png)`. Put the body file next to the images; paths in `--body-file` resolve relative to its directory.
+- Pass each referenced file with `--attach`. `gh` uploads it and rewrites the reference to the hosted URL. A file the body does not reference is appended to the end instead. You can attach up to 50 files per command, and the same file only once.
+  ```sh
+  gh pr create --title "..." --body-file shots/body.md \
+    --attach shots/inbox-dark.png --attach shots/phone-inbox.png
+  ```
+- On an existing PR, rewrite the body with `gh pr edit <number> --body-file ... --attach ...`, or add images in a comment with `gh pr comment <number> --attach './after.png#After'`. Without a body flag, `gh pr edit --attach` appends to the current body.
+- Alt text goes after `#` on the flag (`--attach './a.png#Alt text'`) and applies only to appended files; a reference already in the body keeps its own alt text. Only images and video are supported, and you need push access to the repository.
+- Take screenshots at each artboard's native viewport, in both themes when a change touches colour. Keep them in `/tmp`, not in the repo.
