@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { flip } from 'svelte/animate';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { fade } from 'svelte/transition';
 	import { goto, invalidateAll, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -11,6 +13,7 @@
 	import { setCurrentItem } from '#lib/current-item.svelte.ts';
 	import { hostname } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
+	import { collapse, motion, ms } from '#lib/motion.svelte.ts';
 	import { getShell, hasShell } from '#lib/shell.ts';
 	import { MARKED_NEW, MARK_NEW } from '#lib/terminology.ts';
 	import {
@@ -120,13 +123,17 @@
 	const displayedRows = $derived(
 		groups.flatMap((group) => (collapsed.has(group.key) ? [] : group.items))
 	);
+	// Rows stay in `rows` for their tick-and-collapse exit, but the selection skips them at once.
+	const leaving = new SvelteSet<string>();
+	const leaveTimers = new SvelteMap<string, ReturnType<typeof setTimeout>>();
+	const selectableRows = $derived(displayedRows.filter((row) => !leaving.has(row.id)));
 	const selectedIndex = $derived.by(() => {
-		const found = displayedRows.findIndex((row) => row.id === selectedId);
-		return found === -1 ? (displayedRows.length > 0 ? 0 : -1) : found;
+		const found = selectableRows.findIndex((row) => row.id === selectedId);
+		return found === -1 ? (selectableRows.length > 0 ? 0 : -1) : found;
 	});
 	// One effective selection: the highlight, shortcuts and the palette all resolve to this row, so
 	// they cannot disagree when `selectedId` is null or hidden in a collapsed group.
-	const selectedRow = $derived(displayedRows[selectedIndex] ?? null);
+	const selectedRow = $derived(selectableRows[selectedIndex] ?? null);
 
 	// The command palette's Item group acts on the highlighted row.
 	$effect(() => {
@@ -161,9 +168,38 @@
 
 	function mergedRows(fresh: Item[], existing: Item[], target: ListView): Item[] {
 		const freshIds = new Set(fresh.map((row) => row.id));
-		return [...fresh, ...existing.filter((row) => !freshIds.has(row.id))].filter((row) =>
-			matchesView(row, target)
-		);
+		const merged = [...fresh];
+		const mergedIds = new SvelteSet(freshIds);
+
+		// A leaving row is absent from fresh data but must keep its place until it collapses;
+		// appending it would make it jump to the bottom of the list mid-animation.
+		for (let index = 0; index < existing.length; index += 1) {
+			const row = existing[index];
+			if (freshIds.has(row.id) || mergedIds.has(row.id) || !leaving.has(row.id)) continue;
+
+			let insertAt = merged.length;
+			for (let next = index + 1; next < existing.length; next += 1) {
+				const at = merged.findIndex((entry) => entry.id === existing[next].id);
+				if (at !== -1) {
+					insertAt = at;
+					break;
+				}
+			}
+			if (insertAt === merged.length) {
+				for (let previous = index - 1; previous >= 0; previous -= 1) {
+					const at = merged.findIndex((entry) => entry.id === existing[previous].id);
+					if (at !== -1) {
+						insertAt = at + 1;
+						break;
+					}
+				}
+			}
+
+			merged.splice(insertAt, 0, row);
+			mergedIds.add(row.id);
+		}
+
+		return merged.filter((row) => matchesView(row, target) || leaving.has(row.id));
 	}
 
 	function visibleRows(list: Item[]): Item[] {
@@ -222,7 +258,7 @@
 	}
 
 	function select(index: number) {
-		const row = displayedRows[index];
+		const row = selectableRows[index];
 		if (!row) return;
 
 		selectedId = row.id;
@@ -238,6 +274,9 @@
 	}
 
 	function openItem(id: string) {
+		// The title and icon carry the shared view-transition names; the reader's `onNavigate`
+		// runs the transition and clears this once it finishes.
+		motion.sharedId = id;
 		selectedId = id;
 		updateSelectionUrl(id);
 		// Carry the active filter into the reader so its split list and neighbours stay in it.
@@ -294,6 +333,28 @@
 		bulkActive = false;
 	}
 
+	/**
+	 * Keeps an outgoing row on screen for its tick, then removes it so the `collapse` transition
+	 * plays and `flip` closes the gap. The row still carries its new state, so a fresh merge that
+	 * arrives while it is leaving cannot resurrect it.
+	 */
+	function beginLeave(id: string) {
+		leaving.add(id);
+		const pending = leaveTimers.get(id);
+		if (pending) clearTimeout(pending);
+
+		leaveTimers.set(
+			id,
+			setTimeout(() => {
+				leaveTimers.delete(id);
+				leaving.delete(id);
+				const row = rows.find((entry) => entry.id === id);
+				// An undo can bring the row back in a state that belongs to this view; keep it then.
+				if (row && !matchesView(row, view)) rows = rows.filter((entry) => entry.id !== id);
+			}, ms(180))
+		);
+	}
+
 	async function applyTriage(action: TriageAction, ids: string[], until?: Date) {
 		if (ids.length === 0) return;
 
@@ -308,43 +369,48 @@
 		const before = visibleRows(rows);
 		const indexBefore = before.findIndex((row) => row.id === selected?.id);
 
-		rows = rows
-			.map((row) => {
-				if (!targets.has(row.id)) return row;
-				switch (action) {
-					case 'done':
-						return {
-							...row,
-							state: 'done' as const,
-							doneReason: 'manual',
-							doneAt: at,
-							snoozeUntil: null
-						};
-					case 'snooze':
-						return {
-							...row,
-							state: 'snoozed' as const,
-							snoozeUntil: until ?? null,
-							doneReason: null,
-							doneAt: null
-						};
-					case 'inbox':
-						return {
-							...row,
-							state: 'inbox' as const,
-							snoozeUntil: null,
-							doneReason: null,
-							doneAt: null,
-							enteredInboxAt: at
-						};
-					case 'pin':
-						return { ...row, pinned: result.pinned ?? !row.pinned };
-				}
-			})
-			.filter((row) => matchesView(row, view));
+		const updated = rows.map((row) => {
+			if (!targets.has(row.id)) return row;
+			switch (action) {
+				case 'done':
+					return {
+						...row,
+						state: 'done' as const,
+						doneReason: 'manual',
+						doneAt: at,
+						snoozeUntil: null
+					};
+				case 'snooze':
+					return {
+						...row,
+						state: 'snoozed' as const,
+						snoozeUntil: until ?? null,
+						doneReason: null,
+						doneAt: null
+					};
+				case 'inbox':
+					return {
+						...row,
+						state: 'inbox' as const,
+						snoozeUntil: null,
+						doneReason: null,
+						doneAt: null,
+						enteredInboxAt: at
+					};
+				case 'pin':
+					return { ...row, pinned: result.pinned ?? !row.pinned };
+			}
+		});
 
-		if (!selected || !rows.some((row) => row.id === selected.id)) {
-			const after = visibleRows(rows);
+		// Actions that move a row out of this view animate; ones it stays in update in place.
+		const outgoing = new Set(
+			updated.filter((row) => targets.has(row.id) && !matchesView(row, view)).map((row) => row.id)
+		);
+		rows = updated;
+		for (const id of outgoing) beginLeave(id);
+
+		if (!selected || outgoing.has(selected.id)) {
+			const after = visibleRows(rows).filter((row) => !outgoing.has(row.id));
 			const next = after[Math.min(Math.max(indexBefore, 0), after.length - 1)];
 			selectedId = next?.id ?? null;
 			updateSelectionUrl(selectedId);
@@ -516,7 +582,7 @@
 
 	onMount(() => {
 		const unregister = [
-			registerShortcut('j', () => select(Math.min(selectedIndex + 1, displayedRows.length - 1))),
+			registerShortcut('j', () => select(Math.min(selectedIndex + 1, selectableRows.length - 1))),
 			registerShortcut('k', () => select(Math.max(selectedIndex - 1, 0))),
 			registerShortcut('o', openSelected),
 			registerShortcut('Enter', openSelected),
@@ -553,6 +619,8 @@
 			for (const stop of unregister) stop();
 			clearInterval(refreshTimer);
 			clearInterval(clockTimer);
+			for (const timer of leaveTimers.values()) clearTimeout(timer);
+			leaveTimers.clear();
 			window.removeEventListener('focus', onFocus);
 			document.removeEventListener('visibilitychange', onVisibility);
 		};
@@ -676,12 +744,55 @@
 		data-testid="item-scroll"
 	>
 		{#if rows.length === 0}
-			<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[18vh] text-center">
-				<p class="text-base font-medium text-text">{emptyState.title}</p>
-				{#if emptyState.body}
-					<p class="mt-1 max-w-[300px] text-base leading-relaxed text-muted">{emptyState.body}</p>
-				{/if}
-			</div>
+			{#if view === 'inbox' && filter === 'all'}
+				<div
+					in:fade={{ duration: ms(240) }}
+					class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[18vh]"
+				>
+					<div class="flex items-center gap-3 text-left">
+						<svg
+							width="28"
+							height="28"
+							viewBox="0 0 28 28"
+							class="fx-tick shrink-0"
+							data-on="true"
+							role="img"
+							aria-label="Inbox zero"
+						>
+							<circle
+								cx="14"
+								cy="14"
+								r="12"
+								fill="none"
+								class="stroke-success"
+								stroke-width="1.5"
+							/>
+							<path
+								d="M8.5 14.5l4 4 7-8"
+								fill="none"
+								class="stroke-success"
+								stroke-width="1.8"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								style="stroke-dasharray: 20; stroke-dashoffset: 20"
+							/>
+						</svg>
+						<div>
+							<p class="text-base font-medium text-text">Inbox zero</p>
+							<p class="text-base text-muted">Nothing waiting.</p>
+						</div>
+					</div>
+				</div>
+			{:else}
+				<div class="mx-auto flex max-w-[980px] flex-col items-center px-5 pt-[18vh] text-center">
+					<p class="text-base font-medium text-text">{emptyState.title}</p>
+					{#if emptyState.body}
+						<p class="mt-1 max-w-[300px] text-base leading-relaxed text-muted">
+							{emptyState.body}
+						</p>
+					{/if}
+				</div>
+			{/if}
 		{:else}
 			{#each groups as group (group.key)}
 				{@const isCollapsed = collapsed.has(group.key)}
@@ -706,20 +817,28 @@
 					{#if !isCollapsed}
 						<ul aria-label={`${group.label} items`}>
 							{#each group.items as row (row.id)}
-								<InboxRow
-									item={row}
-									selected={row.id === selectedRow?.id}
-									bulkMode={bulkActive}
-									bulkSelected={bulk.has(row.id)}
-									onselect={() => (bulkActive ? toggleBulk(row.id) : selectById(row.id))}
-									onopen={() => openItem(row.id)}
-									ondone={() => void applyTriage('done', [row.id])}
-									onpin={() => void applyTriage('pin', [row.id])}
-									oninbox={() => void applyTriage('inbox', [row.id])}
-									onsnooze={(at: Date) => void applyTriage('snooze', [row.id], at)}
-									onbulkstart={() => startBulk(row.id)}
-									ondelete={() => (deleteTarget = row)}
-								/>
+								<li
+									animate:flip={{ duration: ms(200) }}
+									transition:collapse={{ duration: ms(220) }}
+								>
+									<InboxRow
+										root="div"
+										item={row}
+										leaving={leaving.has(row.id)}
+										{timezone}
+										selected={row.id === selectedRow?.id}
+										bulkMode={bulkActive}
+										bulkSelected={bulk.has(row.id)}
+										onselect={() => (bulkActive ? toggleBulk(row.id) : selectById(row.id))}
+										onopen={() => openItem(row.id)}
+										ondone={() => void applyTriage('done', [row.id])}
+										onpin={() => void applyTriage('pin', [row.id])}
+										oninbox={() => void applyTriage('inbox', [row.id])}
+										onsnooze={(at: Date) => void applyTriage('snooze', [row.id], at)}
+										onbulkstart={() => startBulk(row.id)}
+										ondelete={() => (deleteTarget = row)}
+									/>
+								</li>
 							{/each}
 						</ul>
 					{/if}

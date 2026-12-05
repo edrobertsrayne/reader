@@ -7,7 +7,8 @@
 		DIALOG_TITLE_CLASS,
 		GHOST_BUTTON_CLASS,
 		INPUT_CLASS,
-		OUTLINE_BUTTON_CLASS
+		OUTLINE_BUTTON_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 	import { invalidateAll } from '$app/navigation';
 	import { saveUrl } from '#lib/save-client.ts';
@@ -69,7 +70,7 @@
 
 <Dialog.Root bind:open onOpenChange={(next) => !next && reset()}>
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
+		<Dialog.Overlay class={[OVERLAY_CLASS, 'z-40']} />
 		<Dialog.Content
 			tabindex={-1}
 			onkeydown={onContentKeydown}

@@ -8,7 +8,8 @@
 		GHOST_BUTTON_CLASS,
 		INPUT_CLASS,
 		NOTICE_CLASS,
-		OUTLINE_BUTTON_CLASS
+		OUTLINE_BUTTON_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 	import { Dialog } from 'bits-ui';
 	import { invalidateAll } from '$app/navigation';
@@ -180,7 +181,7 @@
 
 <Dialog.Root bind:open onOpenChange={(next) => !next && reset()}>
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
+		<Dialog.Overlay class={[OVERLAY_CLASS, 'z-40']} />
 		<Dialog.Content
 			class={[
 				DIALOG_CLASS,

@@ -189,9 +189,19 @@ test('reading progress is saved and restored', async ({ page }) => {
 	await openTitle(page, 'The Quiet Web');
 
 	const scroller = page.getByTestId('reader-scroll');
-	await scroller.evaluate((el) => {
-		el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.5;
-	});
+	// The open transition delays the reader's scroll restore; scrolling before it is ignored, so
+	// keep scrolling until the reader has taken the position.
+	await expect
+		.poll(async () => {
+			await scroller.evaluate((el) => {
+				el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.5;
+			});
+			return page
+				.getByTestId('reader-progress')
+				.first()
+				.evaluate((el) => el.style.transform);
+		})
+		.not.toBe('scaleX(0)');
 	await page.waitForTimeout(1_500);
 	await page.keyboard.press('u');
 

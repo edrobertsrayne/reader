@@ -10,6 +10,7 @@
 	import { currentItem, setCurrentItem } from '#lib/current-item.svelte.ts';
 	import { hostname } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
+	import { getRecentItems } from '#lib/recent-items.ts';
 	import { saveUrl } from '#lib/save-client.ts';
 	import { showUndoToast, triage, triageMessage } from '#lib/triage-client.ts';
 	import { tryNormalizeUrl } from '#lib/url.ts';
@@ -17,7 +18,8 @@
 		COMMAND_GROUP_CLASS,
 		COMMAND_INPUT_CLASS,
 		COMMAND_ITEM_CLASS,
-		DIALOG_CLASS
+		DIALOG_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 
 	type FeedLink = { id: string; title: string; faviconUrl: string | null };
@@ -114,6 +116,57 @@
 	const chipView = $derived(currentFeed ? null : (chipViews[page.url.pathname] ?? null));
 
 	let query = $state('');
+	const recentItems = $derived(open ? getRecentItems() : []);
+	let highlightEl = $state<HTMLDivElement | null>(null);
+	let highlight = $state({ top: 0, height: 0 });
+	const HIGHLIGHT_TRANSITION =
+		'transform var(--d-fast) var(--ease-out), height var(--d-fast) var(--ease-out)';
+
+	/** Turns a label into plain and matched segments; never markup, so the text is escaped. */
+	function segments(label: string): { text: string; hit: boolean }[] {
+		const needle = query.trim().toLowerCase();
+		if (!needle) return [{ text: label, hit: false }];
+
+		const at = label.toLowerCase().indexOf(needle);
+		if (at === -1) return [{ text: label, hit: false }];
+
+		return [
+			{ text: label.slice(0, at), hit: false },
+			{ text: label.slice(at, at + needle.length), hit: true },
+			{ text: label.slice(at + needle.length), hit: false }
+		].filter((part) => part.text.length > 0);
+	}
+
+	/**
+	 * Bits marks the active command with `data-selected`; track that element inside the scrolling
+	 * list and move one highlight layer to it. A MutationObserver catches selection, filtering and
+	 * group changes without rerendering the whole palette.
+	 */
+	$effect(() => {
+		const layer = highlightEl;
+		const list = layer?.parentElement;
+		if (!list) return;
+
+		const update = () => {
+			const selected = list.querySelector<HTMLElement>('[data-selected]');
+			if (!selected || selected.offsetParent === null) {
+				highlight = { top: 0, height: 0 };
+				return;
+			}
+
+			highlight = { top: selected.offsetTop, height: selected.offsetHeight };
+		};
+
+		update();
+		const observer = new MutationObserver(update);
+		observer.observe(list, {
+			subtree: true,
+			childList: true,
+			attributes: true,
+			attributeFilter: ['data-selected', 'hidden']
+		});
+		return () => observer.disconnect();
+	});
 
 	/**
 	 * Clears the query on every close this component performs. Closes bits-ui starts itself
@@ -344,6 +397,12 @@
 	onMount(() => registerShortcut('mod+/', () => (open ? closePalette() : (open = true))));
 </script>
 
+{#snippet marked(text: string)}
+	{#each segments(text) as part, index (index)}
+		{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}
+	{/each}
+{/snippet}
+
 <Dialog.Root
 	bind:open
 	onOpenChange={(next) => {
@@ -351,7 +410,7 @@
 	}}
 >
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
+		<Dialog.Overlay class={[OVERLAY_CLASS, 'z-40']} />
 		<Dialog.Content
 			class={[
 				DIALOG_CLASS,
@@ -414,12 +473,48 @@
 					</label>
 
 					<Command.List
-						class="max-h-[min(420px,calc(100dvh-260px))] overflow-y-auto px-1.5 pt-1.5 pb-2"
+						class="relative max-h-[min(420px,calc(100dvh-260px))] overflow-y-auto px-1.5 pt-1.5 pb-2"
 					>
+						<div
+							bind:this={highlightEl}
+							class="pointer-events-none absolute inset-x-1.5 top-0 rounded-lg bg-hover"
+							style:height={`${highlight.height}px`}
+							style:transform={`translateY(${highlight.top}px)`}
+							style:transition={HIGHLIGHT_TRANSITION}
+							data-testid="palette-highlight"
+							aria-hidden="true"
+						></div>
 						<Command.Viewport>
 							<Command.Empty class="px-2 py-6 text-center text-base text-muted">
 								No matching commands.
 							</Command.Empty>
+
+							{#if !query.trim() && recentItems.length > 0}
+								<Command.Group value="Recent">
+									<Command.GroupHeading class={COMMAND_GROUP_CLASS}>Recent</Command.GroupHeading>
+									<Command.GroupItems>
+										{#each recentItems as recent (recent.id)}
+											<Command.Item
+												class={COMMAND_ITEM_CLASS}
+												value={`recent ${recent.id}`}
+												keywords={[recent.title, recent.sourceName ?? '', 'recent']}
+												onSelect={() =>
+													choose(
+														() => void goto(resolve('/(reader)/item/[id]', { id: recent.id }))
+													)}
+											>
+												<FeedIcon name={recent.sourceName ?? recent.title} size={16} />
+												<span class="flex-1 truncate">{@render marked(recent.title)}</span>
+												{#if recent.sourceName}
+													<span class="max-w-64 shrink-0 truncate text-sm text-faint">
+														{recent.sourceName}
+													</span>
+												{/if}
+											</Command.Item>
+										{/each}
+									</Command.GroupItems>
+								</Command.Group>
+							{/if}
 
 							{#if itemCommands.length > 0}
 								<Command.Group value="Item">
@@ -437,7 +532,7 @@
 													size={16}
 													class="shrink-0 text-muted group-data-selected:text-text"
 												/>
-												<span class="flex-1 truncate">{command.label}</span>
+												<span class="flex-1 truncate">{@render marked(command.label)}</span>
 												<span class="flex shrink-0 gap-1">
 													{#each command.kbd as key (key)}
 														<kbd class="h-5 min-w-5">{key}</kbd>
@@ -464,7 +559,7 @@
 												size={16}
 												class="shrink-0 text-muted group-data-selected:text-text"
 											/>
-											<span class="flex-1 truncate">{command.label}</span>
+											<span class="flex-1 truncate">{@render marked(command.label)}</span>
 											{#if command.detail}
 												<span class="max-w-64 shrink-0 truncate text-sm text-faint">
 													{command.detail}
@@ -495,7 +590,7 @@
 												size={16}
 												class="shrink-0 text-muted group-data-selected:text-text"
 											/>
-											<span class="flex-1 truncate">{command.label}</span>
+											<span class="flex-1 truncate">{@render marked(command.label)}</span>
 											<span class="flex shrink-0 gap-1">
 												{#each command.kbd as key (key)}
 													<kbd class="h-5 min-w-5">{key}</kbd>
@@ -512,7 +607,7 @@
 												choose(() => void goto(resolve('/(app)/feeds/[id]', { id: feed.id })))}
 										>
 											<FeedIcon name={feed.title} faviconUrl={feed.faviconUrl} size={16} />
-											<span class="flex-1 truncate">{feed.title}</span>
+											<span class="flex-1 truncate">{@render marked(feed.title)}</span>
 										</Command.Item>
 									{/each}
 								</Command.GroupItems>
@@ -534,7 +629,7 @@
 													size={16}
 													class="shrink-0 text-muted group-data-selected:text-text"
 												/>
-												<span class="flex-1 truncate">{command.label}</span>
+												<span class="flex-1 truncate">{@render marked(command.label)}</span>
 												<span class="flex shrink-0 gap-1">
 													{#each command.kbd as key (key)}
 														<kbd class="h-5 min-w-5">{key}</kbd>

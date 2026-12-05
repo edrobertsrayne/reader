@@ -1,0 +1,214 @@
+/*
+ * Motion tokens, keyframes and the classes that apply them. Durations scale with `--m-scale`, which
+ * the reduced-motion query sets to 0, so every animation and transition below collapses to instant
+ * for people who ask the system to hold still. Components use the `fx-*` classes (see `ui.ts`) or
+ * the `--d-*` / `--ease-*` variables; JS-driven transitions use `ms()` from `#lib/motion.svelte.ts`.
+ */
+:root {
+	--m-scale: 1;
+	--d-fast: calc(120ms * var(--m-scale));
+	--d-base: calc(180ms * var(--m-scale));
+	--d-slow: calc(280ms * var(--m-scale));
+	--ease-out: cubic-bezier(0.2, 0, 0, 1);
+	--ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--m-scale: 0;
+	}
+}
+
+@keyframes fx-fade-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes fx-fade-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes fx-pop-in {
+	from {
+		opacity: 0;
+		transform: translateY(-6px) scale(0.98);
+	}
+}
+@keyframes fx-pop-out {
+	to {
+		opacity: 0;
+		transform: translateY(-4px) scale(0.985);
+	}
+}
+@keyframes fx-menu-in {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+@keyframes fx-menu-out {
+	to {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+}
+@keyframes fx-sheet-in {
+	from {
+		transform: translateY(100%);
+	}
+}
+@keyframes fx-sheet-out {
+	to {
+		transform: translateY(100%);
+	}
+}
+@keyframes fx-draw {
+	to {
+		stroke-dashoffset: 0;
+	}
+}
+@keyframes fx-pop {
+	50% {
+		transform: scale(1.14);
+	}
+}
+@keyframes fx-shimmer {
+	to {
+		transform: translateX(100%);
+	}
+}
+@keyframes fx-slide-in-right {
+	from {
+		transform: translateX(100%);
+	}
+}
+@keyframes fx-slide-out-left {
+	to {
+		transform: translateX(-25%);
+		opacity: 0.6;
+	}
+}
+@keyframes fx-slide-in-left {
+	from {
+		transform: translateX(-25%);
+		opacity: 0.6;
+	}
+}
+@keyframes fx-slide-out-right {
+	to {
+		transform: translateX(100%);
+	}
+}
+
+/* Overlays: Bits UI sets data-state and waits for the exit animation before unmounting. */
+.fx-overlay[data-state='open'] {
+	animation: fx-fade-in var(--d-base) var(--ease-out) both;
+}
+.fx-overlay[data-state='closed'] {
+	animation: fx-fade-out var(--d-fast) var(--ease-in) both;
+}
+.fx-dialog[data-state='open'] {
+	animation: fx-pop-in var(--d-base) var(--ease-out) both;
+}
+.fx-dialog[data-state='closed'] {
+	animation: fx-pop-out var(--d-fast) var(--ease-in) both;
+}
+.fx-sheet[data-state='open'] {
+	animation: fx-sheet-in var(--d-slow) var(--ease-out) both;
+}
+.fx-sheet[data-state='closed'] {
+	animation: fx-sheet-out var(--d-base) var(--ease-in) both;
+}
+.fx-menu {
+	transform-origin: var(--bits-dropdown-menu-content-transform-origin);
+}
+.fx-menu[data-state='open'] {
+	animation: fx-menu-in var(--d-fast) var(--ease-out) both;
+}
+.fx-menu[data-state='closed'] {
+	animation: fx-menu-out var(--d-fast) var(--ease-in) both;
+}
+
+/* A check that draws itself. Put on an <svg>; the path animates when data-on is true. */
+.fx-tick path {
+	stroke-dasharray: 12;
+	stroke-dashoffset: 12;
+}
+.fx-tick[data-on='true'] path {
+	animation: fx-draw var(--d-base) var(--ease-out) forwards;
+}
+.fx-popping {
+	animation: fx-pop var(--d-base) var(--ease-out);
+}
+
+/* Loading: a soft sweep over muted blocks. */
+.fx-skel {
+	position: relative;
+	overflow: hidden;
+	border-radius: var(--radius-sm);
+	background: var(--soft);
+}
+.fx-skel::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	transform: translateX(-100%);
+	background: linear-gradient(
+		90deg,
+		transparent,
+		color-mix(in srgb, var(--text) 7%, transparent),
+		transparent
+	);
+	animation: fx-shimmer 1400ms var(--ease-out) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+	.fx-skel::after {
+		animation: none;
+	}
+}
+
+/* Lead image: blur-up once it has loaded. */
+.fx-img {
+	opacity: 0;
+	filter: blur(14px);
+	transform: scale(1.04);
+	transition:
+		opacity var(--d-slow) var(--ease-out),
+		filter var(--d-slow) var(--ease-out),
+		transform var(--d-slow) var(--ease-out);
+}
+.fx-img[data-loaded='true'] {
+	opacity: 1;
+	filter: none;
+	transform: none;
+}
+
+/*
+ * Shared-element open. Only elements with a view-transition-name (see `sharedName()`) morph; the
+ * rest of the page cross-fades. On phones `data-vt` selects a push or pop slide instead.
+ */
+::view-transition-old(root) {
+	animation: fx-fade-out var(--d-base) var(--ease-in) both;
+}
+::view-transition-new(root) {
+	animation: fx-fade-in var(--d-base) var(--ease-out) both;
+}
+::view-transition-group(vt-title),
+::view-transition-group(vt-icon) {
+	animation-duration: var(--d-slow);
+	animation-timing-function: var(--ease-out);
+}
+:root[data-vt='push']::view-transition-old(root) {
+	animation: fx-slide-out-left var(--d-slow) var(--ease-out) both;
+}
+:root[data-vt='push']::view-transition-new(root) {
+	animation: fx-slide-in-right var(--d-slow) var(--ease-out) both;
+}
+:root[data-vt='pop']::view-transition-old(root) {
+	animation: fx-slide-out-right var(--d-slow) var(--ease-out) both;
+	z-index: 1;
+}
+:root[data-vt='pop']::view-transition-new(root) {
+	animation: fx-slide-in-left var(--d-slow) var(--ease-out) both;
+}

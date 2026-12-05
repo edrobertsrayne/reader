@@ -4,7 +4,8 @@
 		DIALOG_CLASS,
 		DIALOG_DESCRIPTION_CLASS,
 		DIALOG_TITLE_CLASS,
-		ICON_BUTTON_CLASS
+		ICON_BUTTON_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 	import { MARK_NEW } from '#lib/terminology.ts';
 	import { Dialog } from 'bits-ui';
@@ -64,7 +65,7 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-50 bg-overlay" />
+		<Dialog.Overlay class={[OVERLAY_CLASS, 'z-50']} />
 		<Dialog.Content
 			class={[
 				DIALOG_CLASS,
