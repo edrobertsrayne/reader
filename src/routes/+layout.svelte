@@ -7,7 +7,12 @@
 	import { Toaster } from 'svelte-sonner';
 	import favicon from '#lib/assets/favicon.svg';
 	import Icon from '#lib/components/Icon.svelte';
-	import { motion, reducedMotion } from '#lib/motion.svelte.ts';
+	import {
+		finishReaderRestore,
+		motion,
+		prepareReaderRestore,
+		reducedMotion
+	} from '#lib/motion.svelte.ts';
 	import { watchSystemTheme } from '#lib/theme.ts';
 	import type { LayoutProps } from './$types';
 
@@ -82,16 +87,45 @@
 
 		// A newer navigation skips the in-flight transition, whose `finished` then rejects.
 		const token = ++transitionToken;
+		const restored = toReader ? prepareReaderRestore() : null;
+		let snapshotReader: HTMLElement | null = null;
+		let snapshotArticle: HTMLElement | null = null;
+		let snapshotTop = 0;
+
+		function restoreSnapshotDom() {
+			if (snapshotReader) snapshotReader.scrollTop = snapshotTop;
+			snapshotArticle?.style.removeProperty('transform');
+			snapshotReader = null;
+			snapshotArticle = null;
+		}
+
 		return new Promise<void>((resolve) => {
 			let transition: ViewTransition;
 			try {
 				transition = document.startViewTransition(async () => {
 					resolve();
-					await navigation.complete.catch(() => {});
+					await navigation.complete.catch(() => finishReaderRestore());
+					// The incoming snapshot must contain the saved reading position, not the temporary
+					// scroll-to-top the reader uses while its new layout settles.
+					await restored;
+					// A nested scroller cannot be moved while the incoming snapshot is captured: the
+					// browser resets it to zero. Offset the article for the snapshot instead, then put
+					// the real scroll position back once the transition has finished.
+					if (toReader && motion.readerScrollTop) {
+						snapshotReader = document.querySelector<HTMLElement>('[data-testid="reader-scroll"]');
+						snapshotArticle = snapshotReader?.querySelector<HTMLElement>('.reader-prose') ?? null;
+						snapshotTop = motion.readerScrollTop;
+						snapshotArticle?.style.setProperty(
+							'transform',
+							`translateY(${-motion.readerScrollTop}px)`
+						);
+					}
 				});
 			} catch {
 				delete root.dataset.vt;
 				motion.sharedId = null;
+				finishReaderRestore();
+				restoreSnapshotDom();
 				resolve();
 				return;
 			}
@@ -99,9 +133,13 @@
 			void transition.finished
 				.catch(() => {})
 				.finally(() => {
+					// `ready` can precede an async scroll restore. Only remove the snapshot offset once
+					// the incoming snapshot is no longer visible.
+					restoreSnapshotDom();
 					if (token !== transitionToken) return;
 					delete root.dataset.vt;
 					motion.sharedId = null;
+					motion.readerScrollTop = null;
 				});
 		});
 	});

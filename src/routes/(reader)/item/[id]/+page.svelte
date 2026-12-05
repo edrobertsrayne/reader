@@ -19,7 +19,7 @@
 	import { restoreScrollTop, scrollProgress } from '#lib/reading-position.ts';
 	import { hasOriginal, hostname, readingTime } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
-	import { motion, ms, sharedName } from '#lib/motion.svelte.ts';
+	import { finishReaderRestore, motion, ms, sharedName } from '#lib/motion.svelte.ts';
 	import { recordRecentItem } from '#lib/recent-items.ts';
 	import { DropdownMenu } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
@@ -436,16 +436,17 @@
 				requestAnimationFrame(() => {
 					// A later article change makes this restore stale.
 					if (token !== restoreToken) return;
-					if (scroller) {
-						scroller.scrollTop = restoreScrollTop(
-							savedProgress,
-							scroller.scrollHeight,
-							scroller.clientHeight
-						);
-					}
+					const restoredTop = scroller
+						? restoreScrollTop(savedProgress, scroller.scrollHeight, scroller.clientHeight)
+						: 0;
+					if (scroller) scroller.scrollTop = restoredTop;
 					progress = savedProgress;
 					restored = true;
 					updateActiveHeading();
+					// During view-transition capture the browser resets nested scrollers to zero, so keep
+					// the intended offset rather than reading it back from the scroller.
+					motion.readerScrollTop = restoredTop;
+					finishReaderRestore();
 				});
 			});
 		});
