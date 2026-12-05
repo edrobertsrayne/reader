@@ -6,9 +6,11 @@
 		ICON_BUTTON_CLASS,
 		MENU_CONTENT_CLASS,
 		MENU_ITEM_CLASS,
-		OUTLINE_BUTTON_CLASS
+		OUTLINE_BUTTON_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 	import { onMount, tick, untrack } from 'svelte';
+	import { fade, fly } from 'svelte/transition';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -17,6 +19,8 @@
 	import { restoreScrollTop, scrollProgress } from '#lib/reading-position.ts';
 	import { hasOriginal, hostname, readingTime } from '#lib/format.ts';
 	import { registerShortcut } from '#lib/keyboard.ts';
+	import { finishReaderRestore, motion, ms, sharedName } from '#lib/motion.svelte.ts';
+	import { recordRecentItem } from '#lib/recent-items.ts';
 	import { DropdownMenu } from 'bits-ui';
 	import Icon from '#lib/components/Icon.svelte';
 	import { setCurrentItem } from '#lib/current-item.svelte.ts';
@@ -76,6 +80,14 @@
 	let articleEl = $state<HTMLElement | null>(null);
 	let bodyEl = $state<HTMLElement | null>(null);
 	let markerEl = $state<HTMLElement | null>(null);
+	let leadImg = $state<HTMLImageElement | null>(null);
+	let leadLoaded = $state(false);
+	let doneBusy = $state(false);
+	let doneTick = $state(false);
+	let edgeOffset = $state(0);
+	let edgeDragging = $state(false);
+	let edgePointer: number | null = null;
+	let edgeStartX = 0;
 	let currentBlock: HTMLElement | null = null;
 	let saveTimer: ReturnType<typeof setTimeout> | undefined;
 	let restoreToken = 0;
@@ -157,6 +169,9 @@
 	function backToInbox() {
 		if (document.querySelector('[role="dialog"][data-state="open"]')) return;
 
+		// Name the reader's title and icon so the list row they came from morphs back into place.
+		motion.sharedId = item.id;
+
 		const from = page.url.searchParams.get('from');
 		const target =
 			from && from.startsWith('/') && !from.startsWith('//')
@@ -165,6 +180,54 @@
 
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `from` is a runtime view
 		void goto(target, { state: page.state });
+	}
+
+	/** Draws the check in the button, then runs the same done-and-next the keyboard uses. */
+	async function playDone() {
+		if (doneBusy) return;
+		doneBusy = true;
+		doneTick = true;
+
+		try {
+			const hold = ms(180);
+			if (hold > 0) await new Promise((resolve) => setTimeout(resolve, hold));
+			await markDoneAndNext();
+		} finally {
+			doneTick = false;
+			doneBusy = false;
+		}
+	}
+
+	// Edge swipe back on phones: the strip captures the pointer, the reader follows the finger.
+	function edgeDown(event: PointerEvent) {
+		if (edgeDragging || (event.pointerType === 'mouse' && event.button !== 0)) return;
+		edgeStartX = event.clientX;
+		edgeOffset = 0;
+		edgeDragging = true;
+		edgePointer = event.pointerId;
+		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+	}
+
+	function edgeMove(event: PointerEvent) {
+		if (!edgeDragging || event.pointerId !== edgePointer) return;
+		edgeOffset = Math.max(0, Math.min(window.innerWidth, event.clientX - edgeStartX));
+	}
+
+	function edgeUp(event: PointerEvent) {
+		if (!edgeDragging || event.pointerId !== edgePointer) return;
+
+		const back = edgeOffset > 110;
+		edgeDragging = false;
+		edgePointer = null;
+		edgeOffset = 0;
+		if (back) backToInbox();
+	}
+
+	function edgeCancel(event: PointerEvent) {
+		if (!edgeDragging || event.pointerId !== edgePointer) return;
+		edgeDragging = false;
+		edgePointer = null;
+		edgeOffset = 0;
 	}
 
 	function goToNeighbour(direction: 1 | -1) {
@@ -350,6 +413,12 @@
 	function openItem() {
 		const savedProgress = item.progress;
 
+		recordRecentItem({
+			id: itemId,
+			title: item.title || hostname(item.url),
+			sourceName
+		});
+
 		clearTimeout(saveTimer);
 		restored = false;
 		progress = lastSent = savedProgress;
@@ -367,16 +436,17 @@
 				requestAnimationFrame(() => {
 					// A later article change makes this restore stale.
 					if (token !== restoreToken) return;
-					if (scroller) {
-						scroller.scrollTop = restoreScrollTop(
-							savedProgress,
-							scroller.scrollHeight,
-							scroller.clientHeight
-						);
-					}
+					const restoredTop = scroller
+						? restoreScrollTop(savedProgress, scroller.scrollHeight, scroller.clientHeight)
+						: 0;
+					if (scroller) scroller.scrollTop = restoredTop;
 					progress = savedProgress;
 					restored = true;
 					updateActiveHeading();
+					// During view-transition capture the browser resets nested scrollers to zero, so keep
+					// the intended offset rather than reading it back from the scroller.
+					motion.readerScrollTop = restoredTop;
+					finishReaderRestore();
 				});
 			});
 		});
@@ -406,6 +476,15 @@
 		const id = itemId;
 		untrack(() => openItem());
 		return () => untrack(() => leaveItem(id));
+	});
+
+	// A cached lead image can be complete before its `load` event runs; never leave it blurred.
+	$effect(() => {
+		void itemId;
+		void item.leadImageUrl;
+		const image = leadImg;
+		leadLoaded = false;
+		if (image?.complete) leadLoaded = true;
 	});
 
 	const BLOCK_SELECTOR = 'p, li, h2, h3, h4, h5, h6, pre, figure, table';
@@ -503,7 +582,7 @@
 			registerShortcut('j', () => goToNeighbour(1)),
 			registerShortcut('k', () => goToNeighbour(-1)),
 			registerShortcut(']', toggleInfo),
-			registerShortcut('e', () => void markDoneAndNext()),
+			registerShortcut('e', () => void playDone()),
 			registerShortcut('b', openSnoozeMenu),
 			registerShortcut('p', () => void togglePin()),
 			registerShortcut('ArrowDown', () => stepParagraph(1)),
@@ -524,6 +603,26 @@
 	<title>{item.title || 'Reading'} · {APP_NAME}</title>
 </svelte:head>
 
+{#snippet doneCheck(size: number)}
+	<svg
+		width={size}
+		height={size}
+		viewBox="0 0 14 14"
+		class="fx-tick shrink-0"
+		data-on={doneTick}
+		aria-hidden="true"
+	>
+		<path
+			d="M3 7.5l2.6 2.6L11 4.4"
+			fill="none"
+			class="stroke-success"
+			stroke-width="1.8"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		/>
+	</svg>
+{/snippet}
+
 <div
 	class="flex h-dvh overflow-hidden bg-bg text-text xl:bg-frame xl:p-2 split:bg-frame split:py-2.5 split:pr-2.5"
 >
@@ -539,7 +638,11 @@
 			<SplitList inbox={data.inbox} currentId={itemId} />
 		{/if}
 
-		<main class="relative flex min-w-0 flex-1 flex-col">
+		<main
+			class="relative flex min-w-0 flex-1 flex-col"
+			style:transform={isPhone && edgeOffset > 0 ? `translateX(${edgeOffset}px)` : null}
+			style:transition={isPhone && !edgeDragging ? 'transform var(--d-slow) var(--ease-out)' : null}
+		>
 			{#if isPhone}
 				<header
 					class="relative flex h-[52px] shrink-0 items-center gap-0.5 border-b border-border px-1"
@@ -569,8 +672,9 @@
 						<Icon name="info" size={20} />
 					</button>
 					<span
-						class="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent"
-						style:width={`${progress * 100}%`}
+						class="pointer-events-none absolute bottom-0 left-0 h-0.5 w-full origin-left bg-accent"
+						style:transform={`scaleX(${progress})`}
+						style:transition="transform var(--d-base) var(--ease-out)"
 						data-testid="reader-progress"
 						aria-hidden="true"
 					></span>
@@ -722,15 +826,16 @@
 						aria-label="Mark done"
 						title="Done and next (e)"
 						data-testid="reader-done"
-						onclick={() => void markDoneAndNext()}
+						onclick={() => void playDone()}
 					>
-						<Icon name="check" size={14} class="text-success" />
+						{@render doneCheck(14)}
 						Mark done
 						<kbd>E</kbd>
 					</button>
 					<span
-						class="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent"
-						style:width={`${progress * 100}%`}
+						class="pointer-events-none absolute bottom-0 left-0 h-0.5 w-full origin-left bg-accent"
+						style:transform={`scaleX(${progress})`}
+						style:transition="transform var(--d-base) var(--ease-out)"
 						data-testid="reader-progress"
 						aria-hidden="true"
 					></span>
@@ -779,19 +884,35 @@
 						</div>
 					</div>
 				{:else if !item.content}
-					<div
-						class="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center px-6 py-24 text-center"
-					>
-						<p class="text-lg font-semibold">Extracting this article…</p>
-						<p class="mt-2 max-w-[380px] text-base leading-relaxed text-muted">
+					<div class="reader-prose" aria-busy="true" data-testid="reader-extracting">
+						<h1 class="sr-only">Extracting this article…</h1>
+						<p class="sr-only">
 							It will appear here as soon as the page has been read and cleaned up.
 						</p>
+						<div aria-hidden="true">
+							<div class="fx-skel h-7 w-2/3"></div>
+							<div class="fx-skel mt-4 h-4 w-1/3"></div>
+							<div class="mt-10 grid gap-3">
+								<div class="fx-skel h-4 w-full"></div>
+								<div class="fx-skel h-4 w-full"></div>
+								<div class="fx-skel h-4 w-5/6"></div>
+							</div>
+							<div class="mt-7 grid gap-3">
+								<div class="fx-skel h-4 w-full"></div>
+								<div class="fx-skel h-4 w-11/12"></div>
+								<div class="fx-skel h-4 w-4/5"></div>
+							</div>
+							<div class="mt-7 grid gap-3">
+								<div class="fx-skel h-4 w-full"></div>
+								<div class="fx-skel h-4 w-3/4"></div>
+							</div>
+						</div>
 						{#if original}
 							<a
 								href={item.url}
 								target="_blank"
 								rel="noopener noreferrer external"
-								class={[OUTLINE_BUTTON_CLASS, 'mt-5']}
+								class={[OUTLINE_BUTTON_CLASS, 'mt-8 font-sans']}
 							>
 								<Icon name="external" size={14} />
 								Open original
@@ -799,11 +920,21 @@
 						{/if}
 					</div>
 				{:else}
-					<article class="reader-prose" style={readingStyle(typography)} bind:this={articleEl}>
+					<article
+						class="reader-prose"
+						style={readingStyle(typography)}
+						bind:this={articleEl}
+						in:fade={{ duration: ms(280) }}
+					>
 						<div class="reader-marker" bind:this={markerEl} aria-hidden="true"></div>
 						<header class="reader-head">
 							<p class="reader-kicker">
-								<FeedIcon name={sourceName} {faviconUrl} size={16} />
+								<span
+									class="reader-kicker-icon"
+									style:view-transition-name={sharedName(item.id, 'icon')}
+								>
+									<FeedIcon name={sourceName} {faviconUrl} size={16} />
+								</span>
 								<span>{sourceName}</span>
 								{#if isPhone}
 									{#if item.wordCount}
@@ -815,7 +946,7 @@
 									<span>{siteHost}</span>
 								{/if}
 							</p>
-							<h1>{item.title}</h1>
+							<h1 style:view-transition-name={sharedName(item.id, 'title')}>{item.title}</h1>
 							<p class="reader-byline">
 								{#if item.author}<span>{item.author}</span>{/if}
 								{#if item.author && (item.publishedAt || (!isPhone && item.wordCount))}
@@ -828,14 +959,20 @@
 								{/if}
 							</p>
 							{#if item.leadImageUrl}
-								<img
-									class="reader-lead"
-									src={item.leadImageUrl}
-									alt=""
-									referrerpolicy="no-referrer"
-									loading="lazy"
-									decoding="async"
-								/>
+								<div class="reader-lead-frame bg-soft">
+									<img
+										bind:this={leadImg}
+										class="reader-lead fx-img"
+										src={item.leadImageUrl}
+										alt=""
+										referrerpolicy="no-referrer"
+										loading="lazy"
+										decoding="async"
+										data-loaded={leadLoaded}
+										onload={() => (leadLoaded = true)}
+										onerror={() => (leadLoaded = true)}
+									/>
+								</div>
 							{/if}
 						</header>
 
@@ -851,9 +988,9 @@
 								type="button"
 								class={[OUTLINE_BUTTON_CLASS, 'gap-2 font-sans']}
 								data-testid="reader-done-bottom"
-								onclick={() => void markDoneAndNext()}
+								onclick={() => void playDone()}
 							>
-								<Icon name="check" size={15} class="text-success" />
+								{@render doneCheck(15)}
 								Mark done
 								<kbd>e</kbd>
 							</button>
@@ -874,9 +1011,9 @@
 						type="button"
 						class="flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-sm font-medium text-body"
 						data-testid="reader-done"
-						onclick={() => void markDoneAndNext()}
+						onclick={() => void playDone()}
 					>
-						<Icon name="check" size={22} class="text-success" />
+						{@render doneCheck(22)}
 						Done
 					</button>
 					<SnoozeMenu
@@ -975,6 +1112,19 @@
 					</DropdownMenu.Root>
 				</nav>
 			{/if}
+
+			{#if isPhone}
+				<!-- Edge swipe back: drag from the left edge and the reader follows the finger. -->
+				<div
+					class="absolute inset-y-0 left-0 z-20 w-5 touch-none"
+					role="presentation"
+					onpointerdown={edgeDown}
+					onpointermove={edgeMove}
+					onpointerup={edgeUp}
+					onpointercancel={edgeCancel}
+					onlostpointercapture={edgeCancel}
+				></div>
+			{/if}
 		</main>
 
 		{#if !isPhone && !isSplit}
@@ -995,15 +1145,17 @@
 		{#if (isPhone || isSplit) && infoSheetOpen}
 			<button
 				type="button"
-				class="fixed inset-0 z-40 bg-overlay"
+				class={[OVERLAY_CLASS, 'z-40']}
 				aria-label="Dismiss item details"
 				onclick={closeInfo}
+				transition:fade={{ duration: ms(180) }}
 			></button>
 			<aside
-				class="fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-xl border border-border bg-bg"
+				class="fx-sheet fixed inset-x-0 bottom-0 z-50 max-h-[80dvh] overflow-y-auto rounded-t-xl border border-border bg-bg"
 				style:padding-bottom="env(safe-area-inset-bottom)"
 				data-testid="info-panel"
 				aria-label="Item details"
+				transition:fly={{ y: 24, duration: ms(280) }}
 			>
 				<div class="mx-auto mt-2 h-1 w-9 rounded-full bg-border" aria-hidden="true"></div>
 				{@render propertiesPanel(true)}
@@ -1050,6 +1202,7 @@
 						stroke-width="5"
 						stroke-dasharray={ringDash(progress)}
 						transform="rotate(-90 7 7)"
+						style:transition="stroke-dasharray var(--d-base) var(--ease-out)"
 					/>
 				</svg>
 				<span class="truncate">{stateLabel(item.state)} · {percent}% read</span>
@@ -1087,7 +1240,11 @@
 			<dt class="flex h-[30px] items-center pl-2 text-muted">Progress</dt>
 			<dd class="flex h-[30px] min-w-0 items-center gap-2 px-2 text-body">
 				<span class="h-1 max-w-[120px] min-w-0 flex-1 overflow-hidden rounded-sm bg-soft">
-					<span class="block h-full bg-accent" style:width={`${progress * 100}%`}></span>
+					<span
+						class="block h-full bg-accent"
+						style:width={`${progress * 100}%`}
+						style:transition="width var(--d-base) var(--ease-out)"
+					></span>
 				</span>
 				<span class="shrink-0 tabular-nums" aria-label="Reading progress">{percent}%</span>
 			</dd>

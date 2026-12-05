@@ -2,6 +2,7 @@
 	import { Dialog, DropdownMenu } from 'bits-ui';
 	import {
 		ALERT_CLASS,
+		DIALOG_CLASS,
 		DIALOG_DESCRIPTION_CLASS,
 		DIALOG_TITLE_CLASS,
 		GHOST_BUTTON_CLASS,
@@ -9,7 +10,8 @@
 		INPUT_CLASS,
 		MENU_CONTENT_CLASS,
 		MENU_ITEM_CLASS,
-		OUTLINE_BUTTON_CLASS
+		OUTLINE_BUTTON_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 	import { invalidateAll } from '$app/navigation';
 	import { showUndoToast } from '#lib/triage-client.ts';
@@ -151,9 +153,12 @@
 
 <Dialog.Root bind:open={renameOpen}>
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
+		<Dialog.Overlay class={[OVERLAY_CLASS, 'z-40']} />
 		<Dialog.Content
-			class="fixed top-[20%] left-1/2 z-50 w-[min(400px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
+			class={[
+				DIALOG_CLASS,
+				'fixed top-[20%] left-1/2 z-50 w-[min(400px,calc(100vw-32px))] -translate-x-1/2 p-5 focus:outline-none'
+			]}
 		>
 			<Dialog.Title class={DIALOG_TITLE_CLASS}>Rename feed</Dialog.Title>
 			<form class="mt-4" onsubmit={rename}>
@@ -179,9 +184,12 @@
 
 <Dialog.Root bind:open={errorsOpen}>
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
+		<Dialog.Overlay class={[OVERLAY_CLASS, 'z-40']} />
 		<Dialog.Content
-			class="fixed top-[20%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
+			class={[
+				DIALOG_CLASS,
+				'fixed top-[20%] left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 p-5 focus:outline-none'
+			]}
 			data-testid="feed-errors"
 		>
 			<Dialog.Title class={DIALOG_TITLE_CLASS}>Feed errors</Dialog.Title>

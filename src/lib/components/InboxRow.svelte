@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { fade } from 'svelte/transition';
 	import type { Item } from '#lib/server/db/schema.ts';
 	import { hasOriginal, hostname, readingTime, relativeTime } from '#lib/format.ts';
+	import { ms, sharedName } from '#lib/motion.svelte.ts';
+	import { snoozeTime } from '#lib/snooze.ts';
 	import FeedIcon from './FeedIcon.svelte';
 	import Icon from './Icon.svelte';
 	import { BADGE_CLASS } from '#lib/ui.ts';
@@ -25,6 +28,12 @@
 		snippetHtml?: string | null;
 		/** Shows the item's state and pinned flag, which search results need. */
 		showState?: boolean;
+		/** The list owns the `<li>` so it can animate it; search results keep the default. */
+		root?: 'li' | 'div';
+		/** The item is leaving the view: fill the state glyph and draw its check before it collapses. */
+		leaving?: boolean;
+		/** IANA zone used by the swipe-to-snooze tomorrow preset. */
+		timezone?: string;
 	};
 
 	let {
@@ -42,7 +51,10 @@
 		ondelete,
 		titleHtml,
 		snippetHtml,
-		showState = false
+		showState = false,
+		root = 'li',
+		leaving = false,
+		timezone = ''
 	}: Props = $props();
 
 	const source = $derived(item.sourceName || item.siteName || hostname(item.url));
@@ -55,14 +67,29 @@
 	const iconAction =
 		'grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none';
 
-	let swiped = $state(false);
+	const THRESHOLD = 96;
 	let dragX = $state(0);
 	let dragging = $state(false);
 	let horizontal = $state(false);
 	let startX = 0;
 	let startY = 0;
-	let startOffset = 0;
 	let suppressClick = false;
+	let wasArmed = false;
+	let everPending = $state(false);
+
+	const pull = $derived(Math.min(1, Math.abs(dragX) / THRESHOLD));
+	const armed = $derived(Math.abs(dragX) >= THRESHOLD);
+	const zone = $derived(timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+
+	$effect(() => {
+		if (item.extractStatus === 'pending') everPending = true;
+	});
+
+	$effect(() => {
+		const nowArmed = armed;
+		if (nowArmed && !wasArmed) navigator.vibrate?.(8);
+		wasArmed = nowArmed;
+	});
 
 	function stateLabel(): string {
 		if (item.extractStatus === 'failed') return "Couldn't extract";
@@ -94,10 +121,6 @@
 			suppressClick = false;
 			return;
 		}
-		if (swiped) {
-			swiped = false;
-			return;
-		}
 		onselect();
 		onopen();
 	}
@@ -110,7 +133,6 @@
 
 		startX = event.clientX;
 		startY = event.clientY;
-		startOffset = swiped ? -104 : 0;
 		dragging = true;
 		horizontal = false;
 	}
@@ -150,7 +172,11 @@
 			capturePointer(event);
 		}
 
-		dragX = Math.min(0, Math.max(-120, startOffset + dx));
+		// Past the threshold the row resists, so a long pull never feels unbounded.
+		dragX =
+			Math.abs(dx) > THRESHOLD
+				? Math.sign(dx) * (THRESHOLD + (Math.abs(dx) - THRESHOLD) * 0.35)
+				: dx;
 	}
 
 	function pointerUp(event: PointerEvent) {
@@ -162,21 +188,33 @@
 			return;
 		}
 
-		swiped = dragX <= -52;
+		const pulled = dragX;
+		const wasHorizontal = horizontal;
+		horizontal = false;
 		dragX = 0;
 		suppressClick = true;
 		// Let the click that follows pointerup finish before normal taps are accepted again.
 		setTimeout(() => (suppressClick = false), 0);
+
+		if (!wasHorizontal || Math.abs(pulled) < THRESHOLD) return;
+		if (pulled < 0) completeSwipe();
+		else completeSnooze();
 	}
 
 	function completeSwipe() {
-		swiped = false;
+		dragX = 0;
 		if (item.state === 'done') oninbox();
 		else ondone();
 	}
+
+	function completeSnooze() {
+		dragX = 0;
+		onsnooze(snoozeTime('tomorrow', new Date(), zone));
+	}
 </script>
 
-<li
+<svelte:element
+	this={root}
 	class={[
 		'group relative overflow-hidden border-b border-soft bg-bg',
 		bulkSelected || selected ? 'bg-sel' : ''
@@ -186,6 +224,7 @@
 	data-state={item.state}
 	data-pinned={item.pinned}
 	data-read={item.readAt ? 'true' : 'false'}
+	data-leaving={leaving ? 'true' : undefined}
 	data-testid="inbox-row"
 >
 	<div
@@ -194,12 +233,8 @@
 			'relative z-10 flex touch-pan-y items-center gap-2.5 px-[18px] py-3 md:min-h-16 md:px-5 md:py-2.5 lg:h-10 lg:min-h-0 lg:gap-2.5 lg:px-4 lg:py-0',
 			bulkSelected ? 'bg-sel' : selected ? 'bg-sel' : 'bg-bg group-hover:bg-hover'
 		]}
-		style:transform={dragX !== 0
-			? `translateX(${dragX}px)`
-			: swiped
-				? 'translateX(-104px)'
-				: undefined}
-		class:transition-transform={!dragging}
+		style:transform={`translateX(${dragX}px)`}
+		style:transition={dragging ? 'none' : 'transform var(--d-base) var(--ease-out)'}
 		onpointerdown={pointerDown}
 		onpointermove={pointerMove}
 		onpointerup={pointerUp}
@@ -239,8 +274,20 @@
 				height="14"
 				viewBox="0 0 14 14"
 				class="mt-0.5 shrink-0 self-start md:mt-1 lg:mt-0 lg:self-center"
+				class:fx-tick={leaving}
+				data-on={leaving ? 'true' : undefined}
 			>
-				{#if item.extractStatus === 'failed'}
+				{#if leaving}
+					<circle cx="7" cy="7" r="7" class="fill-success" />
+					<path
+						d="M4 7.2l2 2 4-4.2"
+						fill="none"
+						class="stroke-bg"
+						stroke-width="1.6"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				{:else if item.extractStatus === 'failed'}
 					<circle cx="7" cy="7" r="7" class="fill-danger" />
 					<path d="M7 3.4v4.3" class="stroke-bg" stroke-width="1.5" stroke-linecap="round" />
 					<circle cx="7" cy="10.6" r="0.9" class="fill-bg" />
@@ -304,10 +351,17 @@
 					'line-clamp-2 max-w-full text-md leading-[1.3] md:line-clamp-1 lg:max-w-[52%] lg:shrink-0 lg:truncate',
 					item.readAt ? 'font-normal text-body' : 'font-semibold text-text'
 				]}
+				style:view-transition-name={sharedName(item.id, 'title')}
 			>
 				{#if titleHtml !== undefined}
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
 					{@html titleHtml}
+				{:else if item.extractStatus === 'pending' && !item.title}
+					<span class="fx-skel mt-1 block h-4 w-2/3" aria-hidden="true"></span>
+				{:else if everPending && item.extractStatus !== 'pending'}
+					<span in:fade={{ duration: ms(240) }} class="block truncate">
+						{item.title || hostname(item.url)}
+					</span>
 				{:else}
 					{item.title || hostname(item.url)}
 				{/if}
@@ -323,7 +377,18 @@
 				<span
 					class="max-w-full truncate text-base text-muted md:hidden lg:block lg:min-w-0 lg:flex-1"
 				>
-					{item.excerpt}
+					{#if everPending}
+						<span in:fade={{ duration: ms(240) }}>{item.excerpt}</span>
+					{:else}
+						{item.excerpt}
+					{/if}
+				</span>
+			{:else if item.extractStatus === 'pending'}
+				<span
+					class="mt-1 max-w-full text-base md:hidden lg:block lg:min-w-0 lg:flex-1"
+					aria-hidden="true"
+				>
+					<span class="fx-skel block h-3 w-2/5"></span>
 				</span>
 			{/if}
 
@@ -335,11 +400,13 @@
 			{/if}
 
 			<span class="mt-0.5 flex w-full min-w-0 items-center gap-1.5 text-sm text-muted lg:hidden">
-				<FeedIcon
-					name={source}
-					faviconUrl={item.sourceName ? `/api/items/${item.id}/favicon` : null}
-					size={14}
-				/>
+				<span class="shrink-0" style:view-transition-name={sharedName(item.id, 'icon')}>
+					<FeedIcon
+						name={source}
+						faviconUrl={item.sourceName ? `/api/items/${item.id}/favicon` : null}
+						size={14}
+					/>
+				</span>
 				<span class="min-w-0 shrink truncate">{source}</span>
 				{#if item.extractStatus === 'failed'}
 					<span class="hidden shrink-0 text-danger md:inline">
@@ -348,6 +415,10 @@
 				{:else if item.excerpt}
 					<span class="hidden min-w-0 flex-1 truncate md:block">
 						<span class="text-muted">·</span>&nbsp;{item.excerpt}
+					</span>
+				{:else if item.extractStatus === 'pending'}
+					<span class="hidden min-w-0 flex-1 md:block" aria-hidden="true">
+						<span class="fx-skel block h-2.5 w-24"></span>
 					</span>
 				{/if}
 				<span class="shrink-0">·</span>
@@ -382,11 +453,13 @@
 			<span
 				class="flex h-[22px] max-w-[180px] shrink-0 items-center gap-1.5 rounded-full border border-border px-2 text-sm text-body"
 			>
-				<FeedIcon
-					name={source}
-					faviconUrl={item.sourceName ? `/api/items/${item.id}/favicon` : null}
-					size={14}
-				/>
+				<span class="shrink-0" style:view-transition-name={sharedName(item.id, 'icon')}>
+					<FeedIcon
+						name={source}
+						faviconUrl={item.sourceName ? `/api/items/${item.id}/favicon` : null}
+						size={14}
+					/>
+				</span>
 				<span class="truncate">{source}</span>
 			</span>
 			<span class="w-12 shrink-0 text-right text-sm text-muted tabular-nums">
@@ -526,15 +599,46 @@
 	{#if !bulkMode}
 		<button
 			type="button"
-			class="absolute inset-y-0 right-0 z-0 flex w-[104px] flex-col items-center justify-center gap-1 bg-success text-bg md:hidden"
+			class="absolute inset-y-0 right-0 z-0 flex w-full items-center justify-end bg-success text-bg md:hidden"
+			style:opacity={dragX < 0 ? Math.min(1, pull * 1.6) : 0}
 			aria-label={item.state === 'done' ? 'Move to inbox' : 'Done'}
 			tabindex="-1"
 			onclick={completeSwipe}
 		>
-			<Icon name={item.state === 'done' ? 'inbox' : 'check'} size={22} />
-			<span class="px-1 text-center text-sm font-semibold">
-				{item.state === 'done' ? 'Move to inbox' : 'Done'}
-			</span>
+			<div class="flex justify-center" style:width={`${Math.abs(dragX)}px`}>
+				<div
+					class={['flex flex-col items-center gap-1', armed && dragX < 0 && 'fx-popping']}
+					style:transform={`scale(${0.7 + 0.3 * pull})`}
+					aria-hidden="true"
+				>
+					<Icon name={item.state === 'done' ? 'inbox' : 'check'} size={22} />
+					<span class="px-1 text-center text-sm font-semibold" style:opacity={pull > 0.6 ? 1 : 0}>
+						{item.state === 'done' ? 'Move to inbox' : 'Done'}
+					</span>
+				</div>
+			</div>
+		</button>
+
+		<button
+			type="button"
+			class="absolute inset-y-0 left-0 z-0 flex w-full items-center justify-start bg-warning text-bg md:hidden"
+			style:opacity={dragX > 0 ? Math.min(1, pull * 1.6) : 0}
+			aria-label="Snooze until tomorrow"
+			tabindex="-1"
+			onclick={completeSnooze}
+		>
+			<div class="flex justify-center" style:width={`${Math.abs(dragX)}px`}>
+				<div
+					class={['flex flex-col items-center gap-1', armed && dragX > 0 && 'fx-popping']}
+					style:transform={`scale(${0.7 + 0.3 * pull})`}
+					aria-hidden="true"
+				>
+					<Icon name="clock" size={22} />
+					<span class="px-1 text-center text-sm font-semibold" style:opacity={pull > 0.6 ? 1 : 0}>
+						Snooze
+					</span>
+				</div>
+			</div>
 		</button>
 	{/if}
-</li>
+</svelte:element>

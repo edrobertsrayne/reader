@@ -8,7 +8,8 @@
 		GHOST_BUTTON_CLASS,
 		MENU_CONTENT_CLASS,
 		MENU_ITEM_CLASS,
-		OUTLINE_BUTTON_CLASS
+		OUTLINE_BUTTON_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 	import { DatePicker, Dialog, DropdownMenu } from 'bits-ui';
 	import type { Snippet } from 'svelte';
@@ -170,9 +171,9 @@
 			{@render children?.()}
 		</Dialog.Trigger>
 		<Dialog.Portal>
-			<Dialog.Overlay class="fixed inset-0 z-50 bg-overlay" />
+			<Dialog.Overlay class={[OVERLAY_CLASS, 'z-50']} />
 			<Dialog.Content
-				class="fixed inset-x-0 bottom-0 z-50 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-t-xl border-t border-border bg-raised p-2 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-2xl focus:outline-none"
+				class="fx-sheet fixed inset-x-0 bottom-0 z-50 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-t-xl border-t border-border bg-raised p-2 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-2xl focus:outline-none"
 			>
 				<Dialog.Description class="sr-only">
 					Choose when this item returns to the inbox.
@@ -277,7 +278,7 @@
 
 <Dialog.Root bind:open={pickerOpen}>
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-[60] bg-overlay" />
+		<Dialog.Overlay class={[OVERLAY_CLASS, 'z-[60]']} />
 		<Dialog.Content
 			class={[
 				DIALOG_CLASS,

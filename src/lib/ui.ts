@@ -23,12 +23,15 @@ export const ICON_BUTTON_CLASS =
 
 /** Dropdown menu surface and its items. */
 export const MENU_CONTENT_CLASS =
-	'z-50 rounded-lg border border-border bg-bg p-1 shadow-lg focus:outline-none';
+	'fx-menu z-50 rounded-lg border border-border bg-bg p-1 shadow-lg focus:outline-none';
 export const MENU_ITEM_CLASS =
 	'flex h-8 items-center gap-2 rounded-md px-2 text-base text-text outline-none select-none data-highlighted:bg-hover';
 
+/** Dim backdrop behind a dialog or sheet. Add the z-index the surface needs. */
+export const OVERLAY_CLASS = 'fx-overlay fixed inset-0 bg-overlay';
+
 /** Dialog surface, title and description. */
-export const DIALOG_CLASS = 'rounded-xl border border-border bg-bg text-text shadow-xl';
+export const DIALOG_CLASS = 'fx-dialog rounded-xl border border-border bg-bg text-text shadow-xl';
 export const DIALOG_TITLE_CLASS = 'text-md font-semibold tracking-tight text-text';
 export const DIALOG_DESCRIPTION_CLASS = 'mt-1 text-base text-muted';
 
@@ -55,9 +58,9 @@ export const SEGMENT_CLASS =
 /** Command palette: search field, group heading and result row. */
 export const COMMAND_INPUT_CLASS =
 	'h-full w-full border-0 bg-transparent text-md text-text placeholder:text-faint focus:border-0 focus:ring-0 focus:outline-none';
-export const COMMAND_GROUP_CLASS = 'section-label px-2 pt-2 pb-1';
+export const COMMAND_GROUP_CLASS = 'section-label relative px-2 pt-2 pb-1';
 export const COMMAND_ITEM_CLASS =
-	'group flex h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-base text-text outline-none select-none data-selected:bg-hover';
+	'group relative flex h-9 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-base text-text outline-none select-none';
 
 /** Filter chip (All, New, Feeds, Saved). Combine with CHIP_ON_CLASS or CHIP_OFF_CLASS. */
 export const CHIP_CLASS =

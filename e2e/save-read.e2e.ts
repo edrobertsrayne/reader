@@ -189,9 +189,19 @@ test('reading progress is saved and restored', async ({ page }) => {
 	await openTitle(page, 'The Quiet Web');
 
 	const scroller = page.getByTestId('reader-scroll');
-	await scroller.evaluate((el) => {
-		el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.5;
-	});
+	// The open transition delays the reader's scroll restore; scrolling before it is ignored, so
+	// keep scrolling until the reader has taken the position.
+	await expect
+		.poll(async () => {
+			await scroller.evaluate((el) => {
+				el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.5;
+			});
+			return page
+				.getByTestId('reader-progress')
+				.first()
+				.evaluate((el) => el.style.transform);
+		})
+		.not.toBe('scaleX(0)');
 	await page.waitForTimeout(1_500);
 	await page.keyboard.press('u');
 
@@ -200,9 +210,33 @@ test('reading progress is saved and restored', async ({ page }) => {
 		.poll(async () => Number.parseFloat((await bar.getAttribute('data-progress')) ?? '0'))
 		.toBeGreaterThan(0.1);
 
+	// The incoming view-transition snapshot must already be at the saved position; otherwise the
+	// article visibly flashes its top before the restore runs.
+	await page.evaluate(() => {
+		const start = document.startViewTransition.bind(document) as (
+			callback: ViewTransitionUpdateCallback
+		) => ViewTransition;
+		document.startViewTransition = (callback: ViewTransitionUpdateCallback) =>
+			start(async () => {
+				await callback();
+				// This is the exact point at which the browser captures the incoming page. Nested
+				// scrollers read as zero here, so the reader's snapshot carries an equivalent offset.
+				const article = document.querySelector('.reader-prose');
+				document.documentElement.dataset.restoredAtTransition = article
+					? (article as HTMLElement).style.transform
+					: 'missing';
+			});
+	});
 	await openTitle(page, 'The Quiet Web');
 	await expect
 		.poll(() => page.getByTestId('reader-scroll').evaluate((el) => el.scrollTop))
+		.toBeGreaterThan(100);
+	await expect
+		.poll(async () => {
+			const transform =
+				(await page.locator('html').getAttribute('data-restored-at-transition')) ?? '';
+			return Math.abs(Number.parseFloat(transform.replace('translateY(', '')) || 0);
+		})
 		.toBeGreaterThan(100);
 });
 

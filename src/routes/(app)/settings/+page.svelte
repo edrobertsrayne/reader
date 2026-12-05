@@ -9,12 +9,14 @@
 	import { APP_NAME } from '#lib/app-name.ts';
 	import {
 		ALERT_CLASS,
+		DIALOG_CLASS,
 		DIALOG_DESCRIPTION_CLASS,
 		DIALOG_TITLE_CLASS,
 		GHOST_BUTTON_CLASS,
 		INPUT_CLASS,
 		NOTICE_CLASS,
-		OUTLINE_BUTTON_CLASS
+		OUTLINE_BUTTON_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 	import type { PageProps } from './$types';
 
@@ -256,9 +258,12 @@
 
 <Dialog.Root bind:open={regenerateOpen}>
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-40 bg-overlay" />
+		<Dialog.Overlay class={[OVERLAY_CLASS, 'z-40']} />
 		<Dialog.Content
-			class="fixed top-[20%] left-1/2 z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 rounded-lg border border-border bg-bg p-5 text-text shadow-xl focus:outline-none"
+			class={[
+				DIALOG_CLASS,
+				'fixed top-[20%] left-1/2 z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 p-5 focus:outline-none'
+			]}
 		>
 			<Dialog.Title class={DIALOG_TITLE_CLASS}>Regenerate address</Dialog.Title>
 			<Dialog.Description class={DIALOG_DESCRIPTION_CLASS}>

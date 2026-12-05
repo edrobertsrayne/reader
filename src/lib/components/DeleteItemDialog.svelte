@@ -6,7 +6,8 @@
 		DIALOG_CLASS,
 		DIALOG_DESCRIPTION_CLASS,
 		DIALOG_TITLE_CLASS,
-		GHOST_BUTTON_CLASS
+		GHOST_BUTTON_CLASS,
+		OVERLAY_CLASS
 	} from '#lib/ui.ts';
 
 	type Props = {
@@ -47,7 +48,7 @@
 
 <AlertDialog.Root bind:open onOpenChange={(next) => !next && reset()}>
 	<AlertDialog.Portal>
-		<AlertDialog.Overlay class="fixed inset-0 z-40 bg-overlay" data-testid="delete-overlay" />
+		<AlertDialog.Overlay class={[OVERLAY_CLASS, 'z-40']} data-testid="delete-overlay" />
 		<AlertDialog.Content
 			class={`${DIALOG_CLASS} fixed top-[18%] left-1/2 z-50 w-[min(420px,calc(100vw-32px))] -translate-x-1/2 p-5 focus:outline-none`}
 			interactOutsideBehavior="close"

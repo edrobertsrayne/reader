@@ -44,7 +44,7 @@
 		<Popover.Content
 			sideOffset={8}
 			align="end"
-			class="z-50 w-60 rounded-lg border border-border bg-bg p-3 text-text shadow-xl focus:outline-none"
+			class="fx-menu z-50 w-60 rounded-lg border border-border bg-bg p-3 text-text shadow-xl focus:outline-none"
 		>
 			<p class="mb-1.5 text-sm font-medium text-muted">Font</p>
 			<div class="flex rounded-lg bg-kbd p-0.5">
