@@ -13,7 +13,6 @@
 	} from '#lib/ui.ts';
 	import { invalidateAll } from '$app/navigation';
 	import { showUndoToast } from '#lib/triage-client.ts';
-	import Icon from './Icon.svelte';
 
 	type FeedInfo = {
 		id: string;
@@ -24,7 +23,6 @@
 		url: string;
 		errorCount: number;
 		lastError: string | null;
-		autoDoneDays: number | null;
 	};
 
 	type Props = { feed: FeedInfo };
@@ -35,8 +33,6 @@
 	let name = $state('');
 	let pending = $state(false);
 	let error = $state<string | null>(null);
-
-	const autoDoneOptions = [7, 14, 30, 60, 90];
 
 	async function post(body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
 		try {
@@ -74,11 +70,6 @@
 		await invalidateAll();
 	}
 
-	async function setAutoDone(days: number | null) {
-		const result = await post({ action: 'auto-done', days });
-		if (result) await invalidateAll();
-	}
-
 	async function markAllDone() {
 		const result = await post({ action: 'done-all' });
 		if (!result) return;
@@ -105,26 +96,6 @@
 	<DropdownMenu.Portal>
 		<DropdownMenu.Content align="end" sideOffset={6} class={[MENU_CONTENT_CLASS, 'w-[236px]']}>
 			<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={openRename}>Rename</DropdownMenu.Item>
-
-			<DropdownMenu.Group>
-				<DropdownMenu.GroupHeading class="px-2 pt-2 pb-1 section-label">
-					Auto-done
-				</DropdownMenu.GroupHeading>
-				{#each autoDoneOptions as days (days)}
-					<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void setAutoDone(days)}>
-						{days} days
-						{#if feed.autoDoneDays === days}
-							<Icon name="check" size={14} class="ml-auto text-accent" />
-						{/if}
-					</DropdownMenu.Item>
-				{/each}
-				<DropdownMenu.Item class={MENU_ITEM_CLASS} onSelect={() => void setAutoDone(null)}>
-					Off
-					{#if feed.autoDoneDays === null}
-						<Icon name="check" size={14} class="ml-auto text-accent" />
-					{/if}
-				</DropdownMenu.Item>
-			</DropdownMenu.Group>
 
 			{#if feed.kind === 'rss' || feed.siteUrl}
 				<DropdownMenu.Separator class="my-1 h-px bg-border" />

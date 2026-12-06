@@ -26,7 +26,6 @@ function makeItem(overrides: Partial<Item> = {}): Item {
 		enteredInboxAt: new Date('2026-01-01T00:00:00Z'),
 		state: 'inbox',
 		snoozeUntil: null,
-		doneReason: null,
 		doneAt: null,
 		pinned: false,
 		readAt: null,

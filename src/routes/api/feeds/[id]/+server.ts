@@ -3,13 +3,12 @@ import { requireApiUser } from '#lib/server/session.ts';
 import {
 	displayTitle,
 	markAllFeedDone,
-	setFeedAutoDoneDays,
 	setFeedTitle,
 	unsubscribeFeed
 } from '#lib/server/feeds/store.ts';
 import type { RequestHandler } from './$types';
 
-type Input = { action?: unknown; title?: unknown; days?: unknown };
+type Input = { action?: unknown; title?: unknown };
 
 export const POST: RequestHandler = async ({ params, request }) => {
 	const user = requireApiUser();
@@ -32,22 +31,6 @@ export const POST: RequestHandler = async ({ params, request }) => {
 			const updated = setFeedTitle(user.id, params.id, title);
 			if (!updated) return json({ message: 'Feed not found' }, { status: 404 });
 			return json({ ok: true, title: displayTitle(updated) });
-		}
-
-		case 'auto-done': {
-			const days = input.days;
-			if (
-				days !== null &&
-				(typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > 365)
-			) {
-				return json(
-					{ message: 'Expected a number of days between 1 and 365, or null.' },
-					{ status: 400 }
-				);
-			}
-			const updated = setFeedAutoDoneDays(user.id, params.id, days);
-			if (!updated) return json({ message: 'Feed not found' }, { status: 404 });
-			return json({ ok: true, autoDoneDays: updated.autoDoneDays });
 		}
 
 		case 'done-all': {

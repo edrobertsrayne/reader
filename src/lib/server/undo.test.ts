@@ -3,12 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { now } from './clock.ts';
 import { db } from './db/index.ts';
 import { feed, item, itemContent, undo, user } from './db/schema.ts';
-import { expireFeedItems, unsubscribeFeed } from './feeds/store.ts';
+import { unsubscribeFeed } from './feeds/store.ts';
 import { getReaderItem } from './items.ts';
-import { markDone } from './triage.ts';
 import { undoLast } from './undo.ts';
-
-const DAY = 24 * 60 * 60 * 1000;
 
 function createUser(id = 'user-1'): void {
 	db.insert(user)
@@ -16,7 +13,7 @@ function createUser(id = 'user-1'): void {
 		.run();
 }
 
-function createFeed(id = 'feed-1', autoDoneDays: number | null = 30): void {
+function createFeed(id = 'feed-1'): void {
 	const at = now();
 	db.insert(feed)
 		.values({
@@ -24,7 +21,6 @@ function createFeed(id = 'feed-1', autoDoneDays: number | null = 30): void {
 			userId: 'user-1',
 			url: `https://example.com/${id}.xml`,
 			title: 'Fixture Feed',
-			autoDoneDays,
 			createdAt: at,
 			updatedAt: at
 		})
@@ -95,24 +91,5 @@ describe('undo', () => {
 		const kept = db.select().from(item).where(eq(item.id, 'started')).get();
 		expect(kept).toBeTruthy();
 		expect(kept?.feedId).toBeNull();
-	});
-
-	it('does not let the daily auto-done pass replace the owner’s undo', () => {
-		createFeed();
-		createItem('touched');
-		createItem('untouched', new Date(now().getTime() - 31 * DAY));
-
-		const action = markDone('user-1', ['touched']);
-		expect(action.undoToken).toBeTruthy();
-
-		expect(expireFeedItems()).toBe(1);
-
-		const outcome = undoLast('user-1', action.undoToken!);
-		expect(outcome.restored).toBe(1);
-
-		const touched = db.select().from(item).where(eq(item.id, 'touched')).get();
-		const untouched = db.select().from(item).where(eq(item.id, 'untouched')).get();
-		expect(touched?.state).toBe('inbox');
-		expect(untouched?.state).toBe('done');
 	});
 });

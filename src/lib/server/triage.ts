@@ -11,15 +11,12 @@ export type TriageResult = {
 	pinned?: boolean;
 };
 
-export type DoneReason = 'manual' | 'auto';
-
 function snapshot(row: typeof item.$inferSelect): UndoRow {
 	return {
 		kind: 'item',
 		id: row.id,
 		state: row.state,
 		snoozeUntil: row.snoozeUntil?.getTime() ?? null,
-		doneReason: row.doneReason,
 		doneAt: row.doneAt?.getTime() ?? null,
 		enteredInboxAt: row.enteredInboxAt.getTime(),
 		pinned: row.pinned,
@@ -32,15 +29,7 @@ type Patch = Partial<{
 	[K in keyof Omit<typeof item.$inferInsert, 'id' | 'userId'>]: (typeof item.$inferInsert)[K] | SQL;
 }>;
 
-/** System actions pass `recordUndo: false` so they cannot replace the owner's one undo level. */
-export type TriageOptions = { recordUndo?: boolean };
-
-function updateAndRecord(
-	userId: string,
-	ids: string[],
-	patch: Patch,
-	options: TriageOptions = {}
-): TriageResult {
+function updateAndRecord(userId: string, ids: string[], patch: Patch): TriageResult {
 	const at = now();
 	const result = db.transaction((tx) => {
 		const previous = tx
@@ -61,7 +50,6 @@ function updateAndRecord(
 	});
 
 	if (result.changed === 0) return { undoToken: null, changed: 0 };
-	if (options.recordUndo === false) return { undoToken: null, changed: result.changed };
 
 	return {
 		undoToken: recordUndo(userId, result.previous.map(snapshot)),
@@ -70,28 +58,17 @@ function updateAndRecord(
 }
 
 /**
- * Marks items done. Step 4 passes `auto`; auto-done is a system action with no undo entry and no
- * read mark. A manual done also counts as reading the item, so it keeps an earlier read time.
+ * Marks items done and records one undo snapshot. Doing so counts as reading an item, so its first
+ * read time is kept if it was already opened.
  */
-export function markDone(
-	userId: string,
-	ids: string[],
-	reason: DoneReason = 'manual',
-	options: TriageOptions = {}
-): TriageResult {
+export function markDone(userId: string, ids: string[]): TriageResult {
 	const at = now();
-	return updateAndRecord(
-		userId,
-		ids,
-		{
-			state: 'done',
-			doneReason: reason,
-			doneAt: at,
-			snoozeUntil: null,
-			...(reason === 'manual' ? { readAt: sql`coalesce(${item.readAt}, ${at.getTime()})` } : {})
-		},
-		options
-	);
+	return updateAndRecord(userId, ids, {
+		state: 'done',
+		doneAt: at,
+		snoozeUntil: null,
+		readAt: sql`coalesce(${item.readAt}, ${at.getTime()})`
+	});
 }
 
 /** Moves items back to the inbox, where they look new. */
@@ -100,7 +77,6 @@ export function moveToInbox(userId: string, ids: string[]): TriageResult {
 	return updateAndRecord(userId, ids, {
 		state: 'inbox',
 		snoozeUntil: null,
-		doneReason: null,
 		doneAt: null,
 		enteredInboxAt: at
 	});
@@ -110,7 +86,6 @@ export function snooze(userId: string, ids: string[], until: Date): TriageResult
 	return updateAndRecord(userId, ids, {
 		state: 'snoozed',
 		snoozeUntil: until,
-		doneReason: null,
 		doneAt: null
 	});
 }
@@ -155,7 +130,6 @@ export function wakeSnoozed(): number {
 		.set({
 			state: 'inbox',
 			snoozeUntil: null,
-			doneReason: null,
 			doneAt: null,
 			enteredInboxAt: at,
 			updatedAt: at

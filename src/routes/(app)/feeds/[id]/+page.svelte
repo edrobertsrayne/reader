@@ -5,12 +5,6 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-
-	const autoDone = $derived(
-		data.feed.autoDoneDays === null
-			? 'Auto-done is off'
-			: `Auto-done after ${data.feed.autoDoneDays} days`
-	);
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col px-5 pt-5" data-testid="feed-page">
@@ -19,7 +13,7 @@
 		<div class="min-w-0 flex-1">
 			<h2 class="truncate text-md font-semibold text-text">{data.feed.title}</h2>
 			<p class="text-sm text-muted">
-				{autoDone} · {data.items.length}{data.nextCursor ? '+' : ''} items
+				{data.items.length}{data.nextCursor ? '+' : ''} items
 				{#if data.feed.errorCount > 0}
 					· <span class="text-accent">{data.feed.errorCount} errors</span>
 				{/if}

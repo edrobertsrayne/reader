@@ -73,7 +73,6 @@ function makeData(feed: PageProps['data']['feed']): PageProps['data'] {
 			enteredInboxAt: now,
 			state: 'inbox',
 			snoozeUntil: null,
-			doneReason: null,
 			doneAt: null,
 			pinned: false,
 			readAt: null,

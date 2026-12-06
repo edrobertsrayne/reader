@@ -79,7 +79,6 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 						customTitle: snapshot.customTitle,
 						faviconPng:
 							snapshot.faviconPng === null ? null : Buffer.from(snapshot.faviconPng, 'base64'),
-						autoDoneDays: snapshot.autoDoneDays,
 						etag: snapshot.etag,
 						lastModified: snapshot.lastModified,
 						lastPolledAt: dateOrNull(snapshot.lastPolledAt),
@@ -141,7 +140,6 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 						enteredInboxAt: new Date(snapshot.enteredInboxAt),
 						state: snapshot.state,
 						snoozeUntil: dateOrNull(snapshot.snoozeUntil),
-						doneReason: snapshot.doneReason,
 						doneAt: dateOrNull(snapshot.doneAt),
 						pinned: snapshot.pinned,
 						readAt: dateOrNull(snapshot.readAt),
@@ -181,7 +179,6 @@ export function undoLast(userId: string, token?: string): UndoOutcome {
 					.set({
 						state: row.state,
 						snoozeUntil: row.snoozeUntil === null ? null : new Date(row.snoozeUntil),
-						doneReason: row.doneReason,
 						doneAt: row.doneAt === null ? null : new Date(row.doneAt),
 						enteredInboxAt: new Date(row.enteredInboxAt),
 						pinned: row.pinned,
