@@ -81,7 +81,6 @@
 
 	const shell = hasShell() ? getShell() : null;
 	const meta = $derived(VIEW_META[view]);
-	const sidebarOpen = $derived(shell?.sidebarOpen() ?? true);
 
 	function emptyCopyFor(value: ListFilter): { title: string; body: string } {
 		return value === 'all' ? { title: emptyTitle, body: emptyBody } : FILTER_EMPTY_COPY[value];
@@ -659,15 +658,6 @@
 						onclick={() => shell.openPalette()}
 					>
 						<Icon name="search" size={16} />
-					</button>
-					<button
-						type="button"
-						class={[ICON_BUTTON_CLASS, 'hidden lg:grid']}
-						aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-						title={sidebarOpen ? 'Collapse sidebar ([)' : 'Expand sidebar ([)'}
-						onclick={() => shell.toggleSidebar()}
-					>
-						<Icon name={sidebarOpen ? 'panel-left' : 'panel-right'} size={16} />
 					</button>
 				{/if}
 			{/if}
