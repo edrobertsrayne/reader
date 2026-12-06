@@ -316,7 +316,6 @@
 						return {
 							...row,
 							state: 'done' as const,
-							doneReason: 'manual',
 							doneAt: at,
 							snoozeUntil: null
 						};
@@ -325,7 +324,6 @@
 							...row,
 							state: 'snoozed' as const,
 							snoozeUntil: until ?? null,
-							doneReason: null,
 							doneAt: null
 						};
 					case 'inbox':
@@ -333,7 +331,6 @@
 							...row,
 							state: 'inbox' as const,
 							snoozeUntil: null,
-							doneReason: null,
 							doneAt: null,
 							enteredInboxAt: at
 						};

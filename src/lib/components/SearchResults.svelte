@@ -112,7 +112,6 @@
 						item: {
 							...hit.item,
 							state: 'done' as const,
-							doneReason: 'manual',
 							doneAt: at,
 							snoozeUntil: null
 						}
@@ -124,7 +123,6 @@
 							...hit.item,
 							state: 'snoozed' as const,
 							snoozeUntil: until ?? null,
-							doneReason: null,
 							doneAt: null
 						}
 					};
@@ -135,7 +133,6 @@
 							...hit.item,
 							state: 'inbox' as const,
 							snoozeUntil: null,
-							doneReason: null,
 							doneAt: null,
 							enteredInboxAt: at
 						}

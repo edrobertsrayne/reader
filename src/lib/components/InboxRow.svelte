@@ -398,9 +398,6 @@
 					{readingTime(item.wordCount)}
 				{/if}
 			</span>
-			{#if item.state === 'done' && item.doneReason === 'auto'}
-				<span class="shrink-0 text-sm text-faint" data-testid="auto-done">auto-done</span>
-			{/if}
 			<span class="w-[52px] shrink-0 text-right text-sm text-muted">
 				{rowTime(item.enteredInboxAt)}
 			</span>

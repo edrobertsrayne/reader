@@ -18,7 +18,7 @@ import {
 } from '../db/schema.ts';
 import { enqueueExtraction } from '../jobs/extract.ts';
 import { FEED_SUMMARY_EXTRACTOR } from '../extract.ts';
-import { ensureExpiryScheduled, schedulePoll } from '../jobs/schedule.ts';
+import { schedulePoll } from '../jobs/schedule.ts';
 import { INBOX_PAGE_SIZE, type InboxPage } from '../items.ts';
 import { markDone, type TriageResult } from '../triage.ts';
 import { recordUndo } from '../undo.ts';
@@ -38,12 +38,7 @@ import {
 	parseFeedDocument,
 	type MappedEntry
 } from './parse.ts';
-import {
-	AUTO_DONE_DEFAULT_DAYS,
-	POLL_INTERVAL_MS,
-	pollBackoffMs,
-	shouldAutoDone
-} from './policy.ts';
+import { POLL_INTERVAL_MS, pollBackoffMs } from './policy.ts';
 import { prepareSummary } from './summary.ts';
 import { senderKeyOfFeedUrl } from '../email/sender.ts';
 
@@ -337,7 +332,6 @@ export async function subscribeToFeed(
 					siteUrl: mapped.siteUrl ?? siteUrlHint,
 					title,
 					faviconPng: favicon,
-					autoDoneDays: AUTO_DONE_DEFAULT_DAYS,
 					etag: page.etag,
 					lastModified: page.lastModified,
 					lastPolledAt: at,
@@ -364,7 +358,6 @@ export async function subscribeToFeed(
 
 		for (const id of result.inserted) enqueueExtraction(id);
 		schedulePoll(result.row.id, nextPollAt);
-		ensureExpiryScheduled();
 
 		return { status: 'subscribed', feed: result.row, imported: result.inserted.length };
 	} catch (error) {
@@ -518,21 +511,6 @@ export function setFeedTitle(userId: string, feedId: string, title: string): Fee
 	return updated;
 }
 
-export function setFeedAutoDoneDays(
-	userId: string,
-	feedId: string,
-	days: number | null
-): Feed | null {
-	return (
-		db
-			.update(feed)
-			.set({ autoDoneDays: days, updatedAt: now() })
-			.where(and(eq(feed.id, feedId), eq(feed.userId, userId)))
-			.returning()
-			.get() ?? null
-	);
-}
-
 export function markAllFeedDone(userId: string, feedId: string): TriageResult | null {
 	if (!getFeed(userId, feedId)) return null;
 
@@ -544,7 +522,7 @@ export function markAllFeedDone(userId: string, feedId: string): TriageResult | 
 		.map((row) => row.id);
 	if (ids.length === 0) return { undoToken: null, changed: 0 };
 
-	return markDone(userId, ids, 'manual');
+	return markDone(userId, ids);
 }
 
 function serializeFeedSnapshot(row: Feed): UndoFeedRow {
@@ -559,7 +537,6 @@ function serializeFeedSnapshot(row: Feed): UndoFeedRow {
 			title: row.title,
 			customTitle: row.customTitle,
 			faviconPng: row.faviconPng?.toString('base64') ?? null,
-			autoDoneDays: row.autoDoneDays,
 			etag: row.etag,
 			lastModified: row.lastModified,
 			lastPolledAt: row.lastPolledAt?.getTime() ?? null,
@@ -597,7 +574,6 @@ function serializeDeletedItem(row: Item, content: ItemContent | null): UndoDelet
 			enteredInboxAt: row.enteredInboxAt.getTime(),
 			state: row.state,
 			snoozeUntil: row.snoozeUntil?.getTime() ?? null,
-			doneReason: row.doneReason,
 			doneAt: row.doneAt?.getTime() ?? null,
 			pinned: row.pinned,
 			readAt: row.readAt?.getTime() ?? null,
@@ -730,31 +706,6 @@ export function unsubscribeFeed(
 	};
 }
 
-/** Runs the daily auto-done rule across every feed; a system action, so it records no undo. */
-export function expireFeedItems(): number {
-	const at = now();
-	const rows = db
-		.select({ item, feed })
-		.from(item)
-		.innerJoin(feed, eq(item.feedId, feed.id))
-		.where(eq(item.state, 'inbox'))
-		.all();
-
-	const byUser = new Map<string, string[]>();
-	for (const { item: row, feed: feedRow } of rows) {
-		if (!shouldAutoDone(row, feedRow, at)) continue;
-		const ids = byUser.get(row.userId) ?? [];
-		ids.push(row.id);
-		byUser.set(row.userId, ids);
-	}
-
-	let changed = 0;
-	for (const [userId, ids] of byUser) {
-		changed += markDone(userId, ids, 'auto', { recordUndo: false }).changed;
-	}
-	return changed;
-}
-
 /** Queues a poll for every feed that has no job waiting, used once at server boot. */
 export function ensureFeedJobs(): void {
 	for (const row of db.select().from(feed).where(eq(feed.kind, 'rss')).all()) {
@@ -762,7 +713,6 @@ export function ensureFeedJobs(): void {
 		const runAt = row.nextPollAt && row.nextPollAt.getTime() > at.getTime() ? row.nextPollAt : at;
 		schedulePoll(row.id, runAt);
 	}
-	ensureExpiryScheduled();
 }
 
 export function getFeedFavicon(userId: string, feedId: string): Buffer | null {

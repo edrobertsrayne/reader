@@ -7,9 +7,9 @@ Self-hosted, single-user read-it-later app, inspired by Readwise Reader and Inbo
 - One inbox. Feed items and saved articles are both items; state is `inbox`, `snoozed` or `done`, with pin and new/seen tracked separately.
 - Save an article by URL (`a`) or add a feed by feed or site URL (`shift+a`, with feed discovery and OPML import). Bookmarklet opens `/save?url=…` on the app's own origin.
 - Opening reader with a link copied offers to add it to the inbox (Chromium-based browsers; others need clipboard permission and are skipped silently).
-- Feeds (RSS, Atom, JSON Feed) are polled every 30 minutes with ETag and Last-Modified, deduped by GUID or link, with error backoff. Feed items untouched for 30 days become done (per-feed setting).
-- Newsletters by email: a private catch-all address (shown in Settings) collects mail through a Cloudflare Email Worker. Each sender or mailing list becomes a feed, with auto-done off. See [Inbound email](#inbound-email).
-- Snooze presets, server-side one-level undo, auto-done.
+- Feeds (RSS, Atom, JSON Feed) are polled every 30 minutes with ETag and Last-Modified, deduped by GUID or link, with error backoff.
+- Newsletters by email: a private catch-all address (shown in Settings) collects mail through a Cloudflare Email Worker. Each sender or mailing list becomes a feed. See [Inbound email](#inbound-email).
+- Snooze presets, server-side one-level undo, and marking a whole feed done.
 - Reader view extracted with `@mozilla/readability`, sanitized with DOMPurify, with an opt-in Playwright "Try harder" extractor. Typography (Aa) settings are stored server-side.
 - Full-text search over title, author, site and article text (SQLite FTS5).
 - Light and dark themes (follows system, `t` toggles). Responsive below 768px.
@@ -86,7 +86,7 @@ Designed for Dokploy behind a Cloudflare Tunnel (`cloudflared` in the same Docke
 
 Mail reaches the app over HTTPS, because a Cloudflare Tunnel cannot expose an SMTP port. Cloudflare Email Routing accepts the mail and a small Email Worker ([`workers/inbound-email`](workers/inbound-email)) posts the raw message to `POST /api/inbound/email`. A background job parses it, renders it with the same sanitizer as articles and adds it to the inbox as an item.
 
-- Each mailing list (`List-Id`) or, failing that, each From address becomes a feed with auto-done off. Unsubscribing from it also drops its future mail; undo reverses that.
+- Each mailing list (`List-Id`) or, failing that, each From address becomes a feed. Unsubscribing from it also drops its future mail; undo reverses that.
 - Subscribe to newsletters with the address from Settings → Email, or use it as a Gmail auto-forward target. Gmail's verification link arrives as an inbox item.
 - Not supported: sending, attachments, inline `cid:` images, following links in mail.
 

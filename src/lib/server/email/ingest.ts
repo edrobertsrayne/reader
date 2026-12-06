@@ -6,6 +6,7 @@ import { feed, inboundBlock, inboundMessage, item, itemContent, type Feed } from
 import { fetchFavicon } from '../feeds/favicon.ts';
 import { FETCH_MAX_BYTES } from '../safe-fetch.ts';
 import { displayTitle } from '../feeds/store.ts';
+import { ensureInboundRawExpiryScheduled } from '../jobs/schedule.ts';
 import { PermanentJobError, registerJob } from '../jobs/runner.ts';
 import { renderEmail } from './render.ts';
 import { INGEST_JOB } from './receive.ts';
@@ -13,6 +14,7 @@ import { emailFeedUrl, midUrl } from './sender.ts';
 
 /** Raw mail older than this is dropped; the rendered item and its content stay. */
 export const RAW_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const RAW_EXPIRY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const FALLBACK_BASE_URL = 'https://mail.invalid/';
 
@@ -137,8 +139,6 @@ async function ingest(inboundMessageId: string): Promise<void> {
 				siteUrl,
 				title: sender.name,
 				faviconPng,
-				// Newsletters are subscribed to on purpose, so they wait until triaged.
-				autoDoneDays: null,
 				createdAt: at,
 				updatedAt: at
 			})
@@ -209,7 +209,7 @@ function messageIdOf(payload: Record<string, unknown>): string {
 	return typeof payload.inboundMessageId === 'string' ? payload.inboundMessageId : '';
 }
 
-export function registerIngestJob(): void {
+export function registerEmailJobs(): void {
 	registerJob(INGEST_JOB, {
 		async run(payload) {
 			const id = messageIdOf(payload);
@@ -225,9 +225,20 @@ export function registerIngestJob(): void {
 			);
 		}
 	});
+
+	registerJob('expire_inbound_raw', {
+		run() {
+			try {
+				expireInboundRaw();
+			} finally {
+				// Keep the daily cleanup scheduled even when this run failed and will be retried.
+				ensureInboundRawExpiryScheduled(new Date(now().getTime() + RAW_EXPIRY_INTERVAL_MS));
+			}
+		}
+	});
 }
 
-/** Drops stored raw bytes past the retention window; part of the daily expiry pass. */
+/** Drops stored raw bytes past the retention window. */
 export function expireInboundRaw(): number {
 	const cutoff = new Date(now().getTime() - RAW_RETENTION_MS);
 	return db

@@ -14,10 +14,10 @@ import {
 	user
 } from '../db/schema.ts';
 import { unsubscribeFeed } from '../feeds/store.ts';
-import { runDueJobs } from '../jobs/runner.ts';
+import { enqueueJob, runDueJobs } from '../jobs/runner.ts';
 import { undoLast } from '../undo.ts';
 import { ensureInboundToken } from './address.ts';
-import { expireInboundRaw, registerIngestJob } from './ingest.ts';
+import { expireInboundRaw, registerEmailJobs } from './ingest.ts';
 import { MAX_MESSAGES_PER_DAY, receiveEmail, type ReceiveStatus } from './receive.ts';
 import { unblockSenderOf } from './messages.ts';
 
@@ -57,7 +57,7 @@ function issue(id: string, from = 'hello@dispatch.example.org'): Buffer {
 	);
 }
 
-beforeAll(() => registerIngestJob());
+beforeAll(() => registerEmailJobs());
 
 beforeEach(() => {
 	db.delete(job).run();
@@ -133,7 +133,7 @@ describe('receiveEmail', () => {
 });
 
 describe('ingest_email', () => {
-	it('turns a newsletter into an inbox item under a sender feed with auto-done off', async () => {
+	it('turns a newsletter into an inbox item under a sender feed', async () => {
 		await deliver(issue('one'));
 		await runDueJobs();
 
@@ -142,8 +142,7 @@ describe('ingest_email', () => {
 		expect(senderFeed).toMatchObject({
 			kind: 'email',
 			url: 'email:list:weekly.dispatch.example.org',
-			title: 'The Weekly Dispatch',
-			autoDoneDays: null
+			title: 'The Weekly Dispatch'
 		});
 		expect(row).toMatchObject({
 			feedId: senderFeed.id,
@@ -233,6 +232,26 @@ describe('ingest_email', () => {
 		expect(expireInboundRaw()).toBe(1);
 		expect(db.select().from(inboundMessage).get()?.raw).toBeNull();
 		expect(db.select().from(item).all()).toHaveLength(1);
+	});
+
+	it('runs raw cleanup from its own job and queues the next daily pass', async () => {
+		await deliver(issue('one'));
+		await runDueJobs();
+		db.update(inboundMessage)
+			.set({ receivedAt: new Date(now().getTime() - 31 * 24 * 60 * 60 * 1000) })
+			.run();
+
+		enqueueJob('expire_inbound_raw', {});
+		await runDueJobs();
+
+		expect(db.select().from(inboundMessage).get()?.raw).toBeNull();
+		expect(
+			db
+				.select({ kind: job.kind, status: job.status })
+				.from(job)
+				.where(eq(job.status, 'queued'))
+				.get()
+		).toMatchObject({ kind: 'expire_inbound_raw', status: 'queued' });
 	});
 });
 

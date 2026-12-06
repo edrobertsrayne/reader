@@ -9,7 +9,6 @@ import {
 } from './helpers.ts';
 import { FIXTURE_ORIGIN } from './ports.ts';
 
-const DAY = 24 * 60 * 60 * 1000;
 const HALF_HOUR = 30 * 60 * 1000;
 
 test.describe.configure({ mode: 'serial' });
@@ -176,34 +175,54 @@ test('a feed entry whose URL was already saved is skipped', async ({ page }) => 
 	await expect(page.getByTestId('inbox-row')).toHaveCount(12);
 });
 
-test('untouched feed items auto-done after 31 days while pinned, opened and saved stay', async ({
+test('the feed menu marks every post done, including pinned, opened and snoozed, with undo', async ({
 	page
 }) => {
-	await saveViaApi(page, `${FIXTURE_ORIGIN}/article`);
-	await subscribeViaApi(page, '/feeds/rss.xml');
+	const feedId = await subscribeViaApi(page, '/feeds/rss.xml');
 	await openInbox(page);
-	await expect(page.getByTestId('inbox-row')).toHaveCount(11, { timeout: 30_000 });
+	await expect(page.getByTestId('inbox-row')).toHaveCount(10, { timeout: 30_000 });
 
 	const ids = await feedItemIds(page);
 	expect(ids).toHaveLength(10);
 	const pinnedId = ids[0];
 	const readId = ids[1];
+	const snoozedId = ids[2];
+	const snoozeOptions = (await (await page.request.get('/api/triage/snooze')).json()) as {
+		options: Array<{ at: string }>;
+	};
 
 	await page.request.post('/api/triage', { data: { action: 'pin', ids: [pinnedId] } });
 	await page.request.post(`/api/items/${readId}`, { data: { action: 'read' } });
+	await page.request.post('/api/triage', {
+		data: { action: 'snooze', ids: [snoozedId], until: snoozeOptions.options[0].at }
+	});
 
-	await advanceClock(page, 31 * DAY);
+	await page.goto(`/feeds/${feedId}`);
+	await waitForHydration(page);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(10);
+	await page.getByTestId('feed-menu').click();
+	await page.getByRole('menuitem', { name: 'Mark all done' }).click();
+
+	await expect(page.getByText('Marked feed items done')).toBeVisible();
+	await expect(page.locator('[data-testid="inbox-row"][data-state="done"]')).toHaveCount(10);
+
+	await page.locator('[data-sonner-toast]').first().getByRole('button', { name: 'Undo' }).click();
+	await expect(page.locator(`[data-item-id="${pinnedId}"]`)).toHaveAttribute('data-state', 'inbox');
+	await expect(page.locator(`[data-item-id="${readId}"]`)).toHaveAttribute('data-state', 'inbox');
+	await expect(page.locator(`[data-item-id="${snoozedId}"]`)).toHaveAttribute(
+		'data-state',
+		'snoozed'
+	);
+
+	await page.getByTestId('feed-menu').click();
+	await page.getByRole('menuitem', { name: 'Mark all done' }).click();
 	await openInbox(page);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(0);
 
-	await expect(page.getByTestId('inbox-row')).toHaveCount(3, { timeout: 30_000 });
-	await expect(page.locator(`[data-item-id="${pinnedId}"]`)).toBeVisible();
-	await expect(page.locator(`[data-item-id="${readId}"]`)).toBeVisible();
-	await expect(page.getByTestId('inbox-row').filter({ hasText: 'The Quiet Web' })).toBeVisible();
-
-	await page.keyboard.press('g');
-	await page.keyboard.press('d');
-	await expect(page).toHaveURL('/done');
-	await expect(page.getByTestId('auto-done')).toHaveCount(8);
+	await page.request.get(`${FIXTURE_ORIGIN}/feeds/control/add`);
+	await advanceClock(page, HALF_HOUR);
+	await openInbox(page);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(1, { timeout: 30_000 });
 });
 
 test('unsubscribe keeps the pinned item, and undo restores the feed and its items', async ({

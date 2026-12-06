@@ -76,8 +76,6 @@ export const feed = sqliteTable(
 		customTitle: text('custom_title'),
 		/** 32px PNG, fetched once when subscribing. Null falls back to an initial badge. */
 		faviconPng: blob('favicon_png', { mode: 'buffer' }),
-		/** Days of untouched inbox life; null turns auto-done off for this feed. */
-		autoDoneDays: integer('auto_done_days').default(30),
 		etag: text('etag'),
 		lastModified: text('last_modified'),
 		lastPolledAt: integer('last_polled_at', { mode: 'timestamp_ms' }),
@@ -124,7 +122,6 @@ export const item = sqliteTable(
 			.notNull()
 			.default('inbox'),
 		snoozeUntil: integer('snooze_until', { mode: 'timestamp_ms' }),
-		doneReason: text('done_reason'),
 		/** When the item last entered the done state; the Done view sorts on it. */
 		doneAt: integer('done_at', { mode: 'timestamp_ms' }),
 		pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
@@ -187,7 +184,6 @@ export type UndoTriageRow = {
 	id: string;
 	state: ItemState;
 	snoozeUntil: number | null;
-	doneReason: string | null;
 	doneAt: number | null;
 	enteredInboxAt: number;
 	pinned: boolean;
@@ -207,7 +203,6 @@ export type UndoFeedRow = {
 		title: string;
 		customTitle: string | null;
 		faviconPng: string | null;
-		autoDoneDays: number | null;
 		etag: string | null;
 		lastModified: string | null;
 		lastPolledAt: number | null;
@@ -245,7 +240,6 @@ export type UndoDeletedItemRow = {
 		enteredInboxAt: number;
 		state: ItemState;
 		snoozeUntil: number | null;
-		doneReason: string | null;
 		doneAt: number | null;
 		pinned: boolean;
 		readAt: number | null;

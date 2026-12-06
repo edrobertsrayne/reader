@@ -18,7 +18,7 @@ export const POST: RequestHandler = async () => {
 	const removedItems = db.delete(item).run();
 	db.delete(feed).run();
 	db.delete(job)
-		.where(inArray(job.kind, ['poll_feed', 'expire_feed_items', 'extract', 'import_opml']))
+		.where(inArray(job.kind, ['poll_feed', 'expire_inbound_raw', 'extract', 'import_opml']))
 		.run();
 	db.delete(undo).run();
 

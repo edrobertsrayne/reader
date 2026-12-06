@@ -18,7 +18,6 @@ export const load: PageServerLoad = ({ params, url }) => {
 			url: feed.url,
 			errorCount: feed.errorCount,
 			lastError: feed.lastError,
-			autoDoneDays: feed.autoDoneDays,
 			lastPolledAt: feed.lastPolledAt,
 			faviconUrl: feed.faviconPng ? `/api/feeds/${feed.id}/favicon` : null
 		},

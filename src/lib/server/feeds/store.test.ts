@@ -1,8 +1,10 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { now } from '../clock.ts';
 import { db } from '../db/index.ts';
 import { feed, item, itemContent, user } from '../db/schema.ts';
-import { countFeedInboxItems, isSubscribedToFeed } from './store.ts';
+import { undoLast } from '../undo.ts';
+import { countFeedInboxItems, isSubscribedToFeed, markAllFeedDone } from './store.ts';
 
 function createUser(id: string): void {
 	db.insert(user)
@@ -51,7 +53,13 @@ describe('isSubscribedToFeed', () => {
 	});
 });
 
-function createItem(id: string, userId: string, feedId: string, state: 'inbox' | 'done'): void {
+function createItem(
+	id: string,
+	userId: string,
+	feedId: string,
+	state: 'inbox' | 'snoozed' | 'done',
+	overrides: Partial<typeof item.$inferInsert> = {}
+): void {
 	const at = now();
 	db.insert(item)
 		.values({
@@ -65,9 +73,14 @@ function createItem(id: string, userId: string, feedId: string, state: 'inbox' |
 			enteredInboxAt: at,
 			extractStatus: 'ok',
 			createdAt: at,
-			updatedAt: at
+			updatedAt: at,
+			...overrides
 		})
 		.run();
+}
+
+function readItem(id: string): typeof item.$inferSelect | undefined {
+	return db.select().from(item).where(eq(item.id, id)).get();
 }
 
 describe('countFeedInboxItems', () => {
@@ -90,5 +103,61 @@ describe('countFeedInboxItems', () => {
 		createItem('a', 'user-1', 'feed-1', 'done');
 
 		expect(countFeedInboxItems('user-1')).toEqual({});
+	});
+});
+
+describe('markAllFeedDone', () => {
+	it('marks every non-done item in one feed done and undo restores each state', () => {
+		const earlier = new Date(now().getTime() - 60_000);
+		const snoozeUntil = new Date(now().getTime() + 24 * 60 * 60 * 1000);
+		createFeed('feed-1', 'user-1', 'https://example.com/one.xml');
+		createFeed('feed-2', 'user-1', 'https://example.com/two.xml');
+		createFeed('feed-3', 'user-2', 'https://example.com/three.xml');
+
+		createItem('pinned', 'user-1', 'feed-1', 'inbox', {
+			pinned: true,
+			readAt: earlier
+		});
+		createItem('snoozed', 'user-1', 'feed-1', 'snoozed', {
+			snoozeUntil
+		});
+		createItem('already-done', 'user-1', 'feed-1', 'done', {
+			doneAt: earlier
+		});
+		createItem('other-feed', 'user-1', 'feed-2', 'inbox');
+		createItem('other-user', 'user-2', 'feed-3', 'inbox');
+
+		expect(markAllFeedDone('user-1', 'feed-3')).toBeNull();
+
+		const result = markAllFeedDone('user-1', 'feed-1');
+		expect(result).toMatchObject({ changed: 2 });
+		expect(result?.undoToken).toBeTruthy();
+
+		expect(readItem('pinned')).toMatchObject({ state: 'done', pinned: true });
+		expect(readItem('pinned')?.readAt?.getTime()).toBe(earlier.getTime());
+		expect(readItem('snoozed')).toMatchObject({ state: 'done', snoozeUntil: null });
+		expect(readItem('snoozed')?.readAt).not.toBeNull();
+		expect(readItem('already-done')?.doneAt?.getTime()).toBe(earlier.getTime());
+		expect(readItem('other-feed')?.state).toBe('inbox');
+		expect(readItem('other-user')?.state).toBe('inbox');
+
+		undoLast('user-1', result!.undoToken!);
+
+		expect(readItem('pinned')).toMatchObject({ state: 'inbox', pinned: true });
+		expect(readItem('pinned')?.readAt?.getTime()).toBe(earlier.getTime());
+		expect(readItem('snoozed')?.state).toBe('snoozed');
+		expect(readItem('snoozed')?.snoozeUntil?.getTime()).toBe(snoozeUntil.getTime());
+		expect(readItem('snoozed')?.readAt).toBeNull();
+		expect(readItem('already-done')?.state).toBe('done');
+	});
+
+	it('is a no-op when every item in the feed is already done', () => {
+		createFeed('feed-1', 'user-1', 'https://example.com/one.xml');
+		createItem('done', 'user-1', 'feed-1', 'done');
+
+		expect(markAllFeedDone('user-1', 'feed-1')).toEqual({
+			undoToken: null,
+			changed: 0
+		});
 	});
 });

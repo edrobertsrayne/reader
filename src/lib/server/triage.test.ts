@@ -2,8 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { now, resetClock } from './clock.ts';
 import { db } from './db/index.ts';
-import { feed, item, itemContent, undo, user } from './db/schema.ts';
-import { expireFeedItems } from './feeds/store.ts';
+import { item, itemContent, undo, user } from './db/schema.ts';
 import { markDone, moveToInbox, snooze } from './triage.ts';
 import { undoLast } from './undo.ts';
 
@@ -12,21 +11,6 @@ const DAY = 24 * 60 * 60 * 1000;
 function createUser(id = 'user-1'): void {
 	db.insert(user)
 		.values({ id, name: 'Owner', email: `${id}@example.com` })
-		.run();
-}
-
-function createFeed(id = 'feed-1', autoDoneDays: number | null = 30): void {
-	const at = now();
-	db.insert(feed)
-		.values({
-			id,
-			userId: 'user-1',
-			url: `https://example.com/${id}.xml`,
-			title: 'Fixture Feed',
-			autoDoneDays,
-			createdAt: at,
-			updatedAt: at
-		})
 		.run();
 }
 
@@ -64,7 +48,6 @@ function readItem(id: string): typeof item.$inferSelect | undefined {
 beforeEach(() => {
 	db.delete(itemContent).run();
 	db.delete(item).run();
-	db.delete(feed).run();
 	db.delete(undo).run();
 	db.delete(user).run();
 	createUser();
@@ -98,40 +81,6 @@ describe('markDone', () => {
 		expect(readItem('already-read')?.readAt?.getTime()).toBe(earlier.getTime());
 		expect(readItem('unread')?.readAt?.getTime()).toBeLessThanOrEqual(before);
 		expect(readItem('unread')?.readAt).not.toBeNull();
-	});
-
-	it('leaves readAt alone for automatic done', () => {
-		createItem('auto');
-
-		markDone('user-1', ['auto'], 'auto', { recordUndo: false });
-
-		const row = readItem('auto');
-		expect(row?.state).toBe('done');
-		expect(row?.doneReason).toBe('auto');
-		expect(row?.readAt).toBeNull();
-	});
-
-	it('leaves readAt alone when the auto-done pass expires an old untouched item', () => {
-		createFeed();
-		createItem('old', { enteredInboxAt: new Date(now().getTime() - 31 * DAY) });
-
-		expect(expireFeedItems()).toBe(1);
-
-		const row = readItem('old');
-		expect(row?.state).toBe('done');
-		expect(row?.doneReason).toBe('auto');
-		expect(row?.readAt).toBeNull();
-	});
-
-	it('does not auto-done an old item the owner started reading', () => {
-		createFeed();
-		createItem('started', {
-			enteredInboxAt: new Date(now().getTime() - 31 * DAY),
-			progress: 0.4
-		});
-
-		expect(expireFeedItems()).toBe(0);
-		expect(readItem('started')?.state).toBe('inbox');
 	});
 });
 
@@ -199,7 +148,6 @@ describe('undo of a manual done', () => {
 						id: 'legacy',
 						state: 'inbox',
 						snoozeUntil: null,
-						doneReason: null,
 						doneAt: null,
 						enteredInboxAt: at.getTime(),
 						pinned: false

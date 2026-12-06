@@ -26,13 +26,13 @@ export function schedulePoll(feedId: string, runAt: Date): void {
 	enqueueJob('poll_feed', { feedId }, runAt);
 }
 
-/** Queues the daily auto-done pass unless one is already waiting. */
-export function ensureExpiryScheduled(runAt: Date = now()): void {
+/** Queues the daily raw-email cleanup unless one is already waiting. */
+export function ensureInboundRawExpiryScheduled(runAt: Date = now()): void {
 	const queued = db
 		.select({ id: job.id })
 		.from(job)
-		.where(and(eq(job.kind, 'expire_feed_items'), eq(job.status, 'queued')))
+		.where(and(eq(job.kind, 'expire_inbound_raw'), eq(job.status, 'queued')))
 		.get();
 
-	if (!queued) enqueueJob('expire_feed_items', {}, runAt);
+	if (!queued) enqueueJob('expire_inbound_raw', {}, runAt);
 }
