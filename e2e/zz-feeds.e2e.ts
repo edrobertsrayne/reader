@@ -88,6 +88,27 @@ test('subscribing by site URL imports ten items and creates a feed folder with i
 	await expect(dialog).toBeVisible();
 });
 
+test('switching feeds replaces the items shown', async ({ page }) => {
+	const rssFeedId = await subscribeViaApi(page, '/feeds/rss.xml');
+	const atomFeedId = await subscribeViaApi(page, '/feeds/atom.xml');
+	await openInbox(page);
+
+	const sidebar = page.locator('aside').first();
+	await sidebar.getByRole('link', { name: /Fixture Feed/ }).click();
+	await expect(page).toHaveURL(`/feeds/${rssFeedId}`);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(10);
+
+	await sidebar.getByRole('link', { name: /Fixture Atom/ }).click();
+	await expect(page).toHaveURL(`/feeds/${atomFeedId}`);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(2);
+	await expect(page.getByTestId('inbox-row').filter({ hasText: 'Feed Post' })).toHaveCount(0);
+
+	await sidebar.getByRole('link', { name: /Fixture Feed/ }).click();
+	await expect(page).toHaveURL(`/feeds/${rssFeedId}`);
+	await expect(page.getByTestId('inbox-row')).toHaveCount(10);
+	await expect(page.getByTestId('inbox-row').filter({ hasText: 'Atom Post' })).toHaveCount(0);
+});
+
 test('a site with two advertised feeds lets the owner choose', async ({ page }) => {
 	await page.keyboard.press('Shift+A');
 	const dialog = page.getByRole('dialog', { name: 'Add feed' });
