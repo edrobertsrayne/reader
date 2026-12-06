@@ -46,6 +46,7 @@ test('the / shortcut focuses a search box and a body word finds its article with
 	const row = results(page).first();
 	await expect(row).toContainText('Search Alpha');
 	await expect(row).toContainText('Fixture Journal');
+	await expect(row.getByTestId('search-snippet')).toBeHidden();
 	await expect(row.getByTestId('search-snippet').locator('mark')).toHaveText(/quokka/i);
 
 	await page.reload();
@@ -183,6 +184,7 @@ test('a failed extraction is still findable by title and URL', async ({ page }) 
 	const row = results(page).first();
 	await expect(row).toContainText('No Extractable Text');
 	await expect(row).toContainText(/couldn.t extract/i);
+	await expect(row.getByTestId('row-extract-error')).toBeHidden();
 	await expect(row).toHaveAttribute('data-status', 'failed');
 
 	await searchFor(page, 'vanished');

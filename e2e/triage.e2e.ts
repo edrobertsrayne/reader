@@ -65,6 +65,42 @@ test('e marks done, the Done view shows it, and z restores it to the same place'
 	await expect(page.getByTestId('inbox-row').nth(1)).toContainText('Triage Two');
 });
 
+test('desktop actions replace row preview text without covering the title', async ({ page }) => {
+	await saveAll(
+		page,
+		['/triage/one', '/triage/two', '/triage/three'],
+		['Triage One', 'Triage Two', 'Triage Three']
+	);
+	await page.setViewportSize({ width: 1181, height: 900 });
+	await page.mouse.move(0, 0);
+
+	const selected = page.getByTestId('inbox-row').first();
+	const hovered = rowFor(page, 'Triage Two');
+	const preview = hovered.getByTestId('row-excerpt');
+
+	await expect(selected).toContainText('Triage Three');
+	await expect(selected.locator('button[aria-current="true"]')).toBeVisible();
+	await expect(selected.getByTestId('row-excerpt')).toBeHidden();
+	await expect(selected.locator('[data-triage="done"]')).toBeVisible();
+
+	await expect(preview).toBeVisible();
+	await hovered.hover();
+	await expect(preview).toBeHidden();
+	await page.mouse.move(0, 0);
+	await expect(preview).toBeVisible();
+
+	await page.keyboard.press('j');
+	await expect(hovered.locator('button[aria-current="true"]')).toBeVisible();
+	await expect(preview).toBeHidden();
+
+	await page.setViewportSize({ width: 1024, height: 800 });
+	const titleBox = await hovered.locator('span.text-md').boundingBox();
+	const doneBox = await hovered.locator('[data-triage="done"]').boundingBox();
+	expect(titleBox).not.toBeNull();
+	expect(doneBox).not.toBeNull();
+	expect(titleBox!.x + titleBox!.width).toBeLessThanOrEqual(doneBox!.x);
+});
+
 test('Escape from search returns to the row selected before it', async ({ page }) => {
 	await saveAll(
 		page,
