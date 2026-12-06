@@ -51,9 +51,9 @@
 	let menuOpen = $state(false);
 	const actionsVisible = $derived(selected || menuOpen);
 	const textAction =
-		'flex h-[26px] shrink-0 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-body hover:bg-hover hover:text-text focus:outline-none';
+		'flex h-[26px] shrink-0 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-body hover:bg-hover hover:text-text focus:outline-none focus-visible:bg-hover focus-visible:text-text focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-accent focus-visible:outline-offset-1';
 	const iconAction =
-		'grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none';
+		'grid size-6 shrink-0 place-items-center rounded-md text-muted hover:bg-hover hover:text-text focus:outline-none focus-visible:bg-hover focus-visible:text-text focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-accent focus-visible:outline-offset-1';
 
 	let swiped = $state(false);
 	let dragX = $state(0);
@@ -315,20 +315,40 @@
 
 			{#if item.extractStatus === 'failed'}
 				<span
-					class="max-w-full truncate text-base text-danger md:hidden lg:block lg:min-w-0 lg:flex-1"
+					class={[
+						'max-w-full truncate text-base text-danger md:hidden lg:block lg:min-w-0 lg:flex-1',
+						selected || menuOpen
+							? 'lg:invisible'
+							: 'lg:group-focus-within:invisible lg:group-hover:invisible'
+					]}
+					data-testid="row-extract-error"
 				>
 					Couldn't extract — open the original or try harder
 				</span>
 			{:else if item.excerpt}
 				<span
-					class="max-w-full truncate text-base text-muted md:hidden lg:block lg:min-w-0 lg:flex-1"
+					class={[
+						'max-w-full truncate text-base text-muted md:hidden lg:block lg:min-w-0 lg:flex-1',
+						selected || menuOpen
+							? 'lg:invisible'
+							: 'lg:group-focus-within:invisible lg:group-hover:invisible'
+					]}
+					data-testid="row-excerpt"
 				>
 					{item.excerpt}
 				</span>
 			{/if}
 
 			{#if snippetHtml}
-				<span class="truncate text-base text-faint" data-testid="search-snippet">
+				<span
+					class={[
+						'truncate text-base text-faint',
+						selected || menuOpen
+							? 'lg:invisible'
+							: 'lg:group-focus-within:invisible lg:group-hover:invisible'
+					]}
+					data-testid="search-snippet"
+				>
 					<!-- eslint-disable-next-line svelte/no-at-html-tags -- server-escaped, only <mark> added -->
 					{@html snippetHtml}
 				</span>

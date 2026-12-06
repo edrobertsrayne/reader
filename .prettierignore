@@ -8,4 +8,5 @@ bun.lockb
 # Miscellaneous
 /static/
 /drizzle/
+/.worktrees/
 src/lib/server/db/auth.schema.ts
