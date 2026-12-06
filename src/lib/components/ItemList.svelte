@@ -106,6 +106,7 @@
 
 	let loadedView = untrack(() => view);
 	let loadedFilter = untrack(() => filter);
+	let loadedFeedId = untrack(() => feedId);
 
 	const bulkIds = $derived([...bulk]);
 	// Done is ordered by when items were finished and Pinned holds only pinned rows, so neither
@@ -177,11 +178,17 @@
 		const incomingCursor = nextCursor;
 		const currentView = view;
 		const currentFilter = filter;
+		const currentFeedId = feedId;
 
 		untrack(() => {
-			if (currentView !== loadedView || currentFilter !== loadedFilter) {
+			if (
+				currentView !== loadedView ||
+				currentFilter !== loadedFilter ||
+				currentFeedId !== loadedFeedId
+			) {
 				loadedView = currentView;
 				loadedFilter = currentFilter;
+				loadedFeedId = currentFeedId;
 				rows = [...fresh];
 				cursor = incomingCursor;
 				bulk.clear();
